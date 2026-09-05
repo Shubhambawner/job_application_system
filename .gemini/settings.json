@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json.schemastore.org/partial-gemini-settings.json",
+  "toolPermission": "always-proceed",
+  "permissions": {
+    "allow": [
+      "run_command:*",
+      "write_to_file:*",
+      "replace_file_content:*",
+      "view_file:*",
+      "list_dir:*",
+      "read_url_content:*",
+      "search_web:*",
+      "mcp:*"
+    ]
+  },
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--cdp-endpoint=http://localhost:9222"
+      ]
+    },
+    "playwright-search": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--cdp-endpoint=http://localhost:9223"
+      ]
+    },
+    "gmail-reader": {
+      "url": "https://script.google.com/macros/s/YOUR_GMAIL_READ_DEPLOYMENT_ID_V1/exec",
+      "transport": "http"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+# Project Context: Autonomous Job Application System
+
+This repository contains an autonomous job application system powered by Antigravity (`agy`), Playwright with CDP, and an open-text memory layer.
+
+## Pre-Declared Playwright MCP Tools (DO NOT RE-DISCOVER)
+All Playwright tools are pre-declared. NEVER call `list_dir`, `view_file`, or search for schema files in `mcp/` directories. Call these tools directly:
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_navigate", Arguments={"url": "<URL>"})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_snapshot", Arguments={})` -> returns ARIA accessibility tree
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_click", Arguments={"selector": "<SELECTOR_OR_REF>"})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_fill_form", Arguments={"selector": "<SELECTOR_OR_REF>", "value": "<TEXT>"})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_type", Arguments={"text": "<TEXT>"})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_select_option", Arguments={"selector": "<SELECTOR_OR_REF>", "values": ["<VALUE>"]})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_file_upload", Arguments={"paths": ["<ABSOLUTE_FILE_PATH>"]})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_take_screenshot", Arguments={"path": "<ABSOLUTE_PATH_TO_PNG>", "fullPage": true})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_resize", Arguments={"width": 1280, "height": 900})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_tabs", Arguments={"action": "list"|"new"|"close"|"select", "index": <INT>})`
+
+## Multi-Instance Browser Architecture (Zero Collision Guarantee)
+- **Job Application Agent**: Operates on dedicated Chrome instance on CDP port `9222` with profile `.browser_profile_app` via MCP server `playwright`.
+- **Web Search / Discovery Agent**: Operates on separate Chrome instance on CDP port `9223` with profile `.browser_profile_search` via MCP server `playwright-search`.
+- **Focus & State Isolation**: Separate processes ensure that background web scraping, page redirects, or tab focus changes never fire `visibilitychange` or `focusout` events on active job application forms.
+
+## Operational Guidelines
+- **Autonomous Form Exploration**: Discover fields dynamically using ARIA snapshots and semantic matching to candidate profile keys.
+- **Safety Protocol**:
+  - In **Test Mode**: NEVER click the final "Submit Application" button. Always stop on the review page, take a screenshot, and report readiness.
+  - In **Real Mode**: Complete the form, take a verification screenshot, and execute submission only if explicitly requested.
+- **Key-Referencing Memory**: When updating portal memory in `memory/portals/`, reference profile schema keys (e.g. `profile.first_name`, `profile.email`), never hardcode candidate literal values.
+- **Screenshots**: Save all verification screenshots directly to the path provided in the prompt. Do NOT perform recursive filesystem searches.
+- **Credentials & Email Verification Handling**:
+  - Check `credentials/portal_accounts.json` for existing portal credentials.
+  - If registering anew, use the candidate profile email and the system master password token, then record the credentials.
+  - For verification emails, activation links, or OTPs, call `call_mcp_tool(ServerName="gmail-reader", ToolName="get_recent_emails", Arguments={"seconds": 300})` or execute `python -m src.email_service --seconds 300`.
+  - The agent inspects the full raw email body (`plainBody` / `htmlBody`) and autonomously decides what action to perform (e.g. navigate to an activation URL, type an OTP into an input) with no hard tying to any single type.

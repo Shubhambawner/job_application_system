@@ -1,0 +1,157 @@
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+from typing import Dict, Any, Optional
+
+BASE_DIR = Path(__file__).resolve().parent
+
+DEFAULT_CHROME_PATHS = [
+    Path(os.environ.get("PROGRAMFILES", "C:\\Program Files")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+    Path(os.environ.get("PROGRAMFILES(X86)", "C:\\Program Files (x86)")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+    Path(os.environ.get("LOCALAPPDATA", "")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+    Path(os.environ.get("PROGRAMFILES(X86)", "C:\\Program Files (x86)")) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+]
+
+BROWSER_ROLES: Dict[str, Dict[str, Any]] = {
+    "app": {
+        "port": 9222,
+        "profile_dir": ".browser_profile_app",
+        "description": "Job Application Agent (Headful / Visible)",
+        "default_headless": False
+    },
+    "search": {
+        "port": 9223,
+        "profile_dir": ".browser_profile_search",
+        "description": "Web Search & Scraping Agent (Headless or Headful)",
+        "default_headless": True
+    }
+}
+
+
+def find_browser_executable() -> Path:
+    for path in DEFAULT_CHROME_PATHS:
+        if path.exists():
+            return path
+    raise FileNotFoundError("Could not find Google Chrome or Microsoft Edge executable on standard Windows paths.")
+
+
+def is_port_open(port: int = 9222) -> bool:
+    try:
+        with urllib.request.urlopen(f"http://localhost:{port}/json/version", timeout=1) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+def get_browser_status() -> Dict[str, Any]:
+    """Returns the live status of all configured browser instances."""
+    status = {}
+    for role, cfg in BROWSER_ROLES.items():
+        open_state = is_port_open(cfg["port"])
+        status[role] = {
+            "port": cfg["port"],
+            "open": open_state,
+            "description": cfg["description"],
+            "profile_dir": cfg["profile_dir"]
+        }
+    return status
+
+
+def launch_browser(
+    role: str = "app",
+    headless: Optional[bool] = None,
+    port: Optional[int] = None,
+    user_data_dir: Optional[str] = None
+) -> Optional[subprocess.Popen]:
+    """Launches an isolated Chrome instance for the specified agent role."""
+    cfg = BROWSER_ROLES.get(role, BROWSER_ROLES["app"])
+    port = port or cfg["port"]
+    
+    if headless is None:
+        headless = cfg.get("default_headless", False)
+
+    if is_port_open(port):
+        print(f"[browser:{role}] Browser already running with CDP on port {port}.")
+        return None
+
+    exe = find_browser_executable()
+    if user_data_dir is None:
+        target_dir = BASE_DIR / cfg["profile_dir"]
+        # If migrating from old single .browser_profile
+        old_dir = BASE_DIR / ".browser_profile"
+        if not target_dir.exists() and old_dir.exists() and role == "app":
+            try:
+                shutil.copytree(str(old_dir), str(target_dir))
+            except Exception:
+                pass
+        target_dir.mkdir(parents=True, exist_ok=True)
+        user_data_dir = str(target_dir.resolve())
+
+    args = [
+        str(exe),
+        f"--remote-debugging-port={port}",
+        f"--user-data-dir={user_data_dir}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-blink-features=AutomationControlled",
+    ]
+    if headless:
+        args.append("--headless=new")
+
+    mode_str = "headless" if headless else "visible"
+    print(f"[browser:{role}] Launching {mode_str} instance on port {port} (Profile: {user_data_dir})")
+    proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    # Wait for CDP endpoint to respond
+    for _ in range(25):
+        time.sleep(0.4)
+        if is_port_open(port):
+            print(f"[browser:{role}] Successfully connected to CDP on port {port}.")
+            return proc
+
+    print(f"[browser:{role}] Warning: Instance launched but CDP port {port} did not respond within 10s.")
+    return proc
+
+
+def launch_all(app_headless: bool = False, search_headless: bool = True):
+    """Launches both application and search browser instances concurrently."""
+    print("[browsers] Launching all dedicated agent browser instances...")
+    p1 = launch_browser(role="app", headless=app_headless)
+    p2 = launch_browser(role="search", headless=search_headless)
+    return p1, p2
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Multi-Instance Chrome CDP Launcher for Autonomous Agents.")
+    parser.add_argument("--role", choices=["app", "search"], default="app", help="Agent role (app: 9222, search: 9223)")
+    parser.add_argument("--all", action="store_true", help="Launch both instances simultaneously")
+    parser.add_argument("--headless", action="store_true", help="Force headless mode")
+    parser.add_argument("--headful", action="store_true", help="Force visible headful mode")
+    parser.add_argument("--port", type=int, default=None, help="Custom CDP port override")
+    args = parser.parse_args()
+
+    if args.all:
+        launch_all(
+            app_headless=(not args.headful if args.headful else False),
+            search_headless=(False if args.headful else True)
+        )
+    else:
+        is_headless = None
+        if args.headless:
+            is_headless = True
+        elif args.headful:
+            is_headless = False
+
+        proc = launch_browser(role=args.role, headless=is_headless, port=args.port)
+        if proc:
+            print(f"[browser:{args.role}] Process PID: {proc.pid}. Press Ctrl+C to terminate.")
+            try:
+                proc.wait()
+            except KeyboardInterrupt:
+                proc.terminate()
+                print(f"[browser:{args.role}] Terminated.")

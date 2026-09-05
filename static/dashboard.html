@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Autonomous Job Application Command Center</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0f9ff',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    code, pre { font-family: 'JetBrains Mono', monospace; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased">
+
+  <!-- Navigation Bar -->
+  <header class="border-b border-slate-800 bg-slate-900/60 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-tr from-sky-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-bold text-lg leading-tight bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">Antigravity Job Agent</h1>
+          <p class="text-xs text-slate-400">Autonomous Job Application Command Center &amp; MCP Hub</p>
+        </div>
+      </div>
+        <div id="appCdpStatus" class="flex items-center space-x-2 text-xs px-3 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>App CDP :9222</span>
+        </div>
+        <div id="searchCdpStatus" class="flex items-center space-x-2 text-xs px-3 py-1.5 rounded-full border border-slate-700 bg-slate-800 text-slate-400">
+          <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span>Search CDP :9223</span>
+        </div>
+        <div class="text-xs px-2.5 py-1 rounded bg-slate-800 text-slate-400 border border-slate-700">
+          MCP: <span class="text-sky-400 font-mono">/sse</span>
+        </div>
+        <button onclick="fetchTasks()" class="p-2 rounded-lg border border-slate-800 hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition" title="Refresh">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full space-y-8">
+
+    <!-- Stat Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
+        <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Applications</p>
+        <p id="statTotalApps" class="text-2xl font-bold mt-2 text-white">0</p>
+        <p class="text-xs text-slate-500 mt-1">Stored in SQLite</p>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
+        <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Successful / Ready</p>
+        <p id="statSuccessRuns" class="text-2xl font-bold mt-2 text-emerald-400">0</p>
+        <p class="text-xs text-emerald-500/70 mt-1">Ready for review</p>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
+        <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Tokens Consumed</p>
+        <p id="statTokens" class="text-2xl font-bold mt-2 text-sky-400">0</p>
+        <p class="text-xs text-slate-500 mt-1">Context + ARIA snapshots</p>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
+        <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Cost</p>
+        <p id="statCost" class="text-2xl font-bold mt-2 text-indigo-400">$0.0000</p>
+        <p class="text-xs text-slate-500 mt-1">Estimated USD</p>
+      </div>
+    </div>
+
+    <!-- Quick Action: Launch New Application -->
+    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-6 shadow-md">
+      <h2 class="text-base font-semibold text-slate-200 mb-4 flex items-center space-x-2">
+        <span>🚀 Enqueue Autonomous Application</span>
+      </h2>
+      <form id="applyForm" onsubmit="handleApplySubmit(event)" class="space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-8">
+            <label class="block text-xs font-medium text-slate-400 mb-1.5">Job Application Link</label>
+            <input
+              type="url"
+              id="jobUrlInput"
+              required
+              placeholder="e.g. https://jobs.ashbyhq.com/company/job-id/application or Workday URL"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+            />
+          </div>
+          <div class="lg:col-span-2">
+            <label class="block text-xs font-medium text-slate-400 mb-1.5">Execution Mode</label>
+            <select
+              id="modeSelect"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500 transition"
+            >
+              <option value="test" selected>Test Mode (Stop at Review)</option>
+              <option value="real">Real Mode (Submit)</option>
+            </select>
+          </div>
+          <div class="lg:col-span-2 flex items-end">
+            <button
+              type="submit"
+              id="applyBtn"
+              class="w-full bg-sky-600 hover:bg-sky-500 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-sm hover:shadow-sky-500/20 transition flex items-center justify-center space-x-2"
+            >
+              <span>Queue Task</span>
+            </button>
+          </div>
+        </div>
+      </form>
+      <div id="activeTaskBanner" class="hidden mt-4 p-3 bg-sky-950/40 border border-sky-800/40 rounded-lg flex items-center space-x-3 text-xs text-sky-300">
+        <svg class="animate-spin h-4 w-4 text-sky-400" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+        </svg>
+        <span id="activeTaskText">Agent actively navigating and filling application...</span>
+      </div>
+    </div>
+
+    <!-- Tasks History Table & Pagination -->
+    <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden shadow-md">
+      <div class="px-6 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base font-semibold text-slate-200">Application Tasks &amp; History</h3>
+          <p class="text-xs text-slate-500">Paginated partial details from SQLite. Click any row for full detail and layered artifacts.</p>
+        </div>
+        <div class="flex items-center space-x-3">
+          <div class="flex items-center space-x-2">
+            <label class="text-xs text-slate-400">Filter:</label>
+            <select id="statusFilter" onchange="handleFilterChange()" class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-sky-500">
+              <option value="">All Statuses</option>
+              <option value="QUEUED">Queued</option>
+              <option value="IN_PROGRESS">In Progress</option>
+              <option value="READY_FOR_REVIEW">Ready For Review</option>
+              <option value="SUBMITTED">Submitted</option>
+              <option value="FAILED">Failed</option>
+              <option value="ERROR">Error</option>
+            </select>
+          </div>
+          <span id="taskCountBadge" class="text-xs bg-slate-800 text-slate-400 px-2.5 py-1 rounded-full">0 total</span>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm text-slate-400">
+          <thead class="bg-slate-950/50 text-xs uppercase font-medium text-slate-500 border-b border-slate-800">
+            <tr>
+              <th class="px-6 py-3.5">Status</th>
+              <th class="px-6 py-3.5">Target Job URL</th>
+              <th class="px-6 py-3.5">Portal</th>
+              <th class="px-6 py-3.5">Mode</th>
+              <th class="px-6 py-3.5">Duration</th>
+              <th class="px-6 py-3.5">Tokens</th>
+              <th class="px-6 py-3.5">Cost</th>
+              <th class="px-6 py-3.5 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="taskTableBody" class="divide-y divide-slate-800/60">
+            <tr>
+              <td colspan="8" class="px-6 py-8 text-center text-slate-600">Loading tasks...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination Footer -->
+      <div class="px-6 py-3.5 border-t border-slate-800 bg-slate-950/30 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+        <div id="paginationInfo">
+          Showing 0 to 0 of 0 tasks
+        </div>
+        <div class="flex items-center space-x-2">
+          <button id="prevBtn" onclick="changePage(-1)" class="px-3 py-1.5 rounded-lg border border-slate-800 hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 transition">
+            &larr; Previous
+          </button>
+          <span id="pageIndicator" class="px-2 font-mono text-slate-300">Page 1 / 1</span>
+          <button id="nextBtn" onclick="changePage(1)" class="px-3 py-1.5 rounded-lg border border-slate-800 hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 transition">
+            Next &rarr;
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Full Detail Modal (Fetches /api/tasks/{task_id}) -->
+  <div id="detailModal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
+        <div class="flex items-center space-x-3">
+          <span id="modalTaskId" class="text-xs font-mono text-slate-400">ID</span>
+          <span id="modalStatusBadge" class="text-xs px-2.5 py-1 rounded-full font-medium">STATUS</span>
+          <span id="modalModeBadge" class="text-xs px-2.5 py-1 rounded-full font-medium bg-slate-800 text-slate-300">TEST MODE</span>
+          <span id="modalPortalBadge" class="text-xs px-2.5 py-1 rounded-full font-medium bg-sky-950 text-sky-400 border border-sky-800/40">PORTAL</span>
+        </div>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-white transition p-1">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      
+      <div class="p-6 overflow-y-auto space-y-6 flex-1 text-slate-300">
+        <!-- Target Link -->
+        <div>
+          <p class="text-xs uppercase tracking-wider text-slate-500 font-medium mb-1">Target Application Link</p>
+          <a id="modalJobUrl" href="#" target="_blank" class="text-sm font-medium text-sky-400 hover:text-sky-300 underline break-all flex items-center space-x-1.5">
+            <span id="modalJobUrlText">URL</span>
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
+          </a>
+        </div>
+
+        <!-- Metric Grid -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-950 p-4 rounded-xl border border-slate-800/80">
+          <div>
+            <p class="text-xs text-slate-500">Duration</p>
+            <p id="modalDuration" class="text-base font-semibold text-slate-200 mt-0.5">-</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500">Total Tokens</p>
+            <p id="modalTokens" class="text-base font-semibold text-sky-400 mt-0.5">-</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500">Cost (USD)</p>
+            <p id="modalCost" class="text-base font-semibold text-indigo-400 mt-0.5">-</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500">Timestamp</p>
+            <p id="modalTimestamp" class="text-xs font-mono text-slate-300 mt-1">-</p>
+          </div>
+        </div>
+
+        <!-- Layered Artifacts Section -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <p class="text-xs uppercase tracking-wider text-slate-500 font-medium">Layered Task Artifacts</p>
+            <span id="modalArtifactsCount" class="text-xs text-slate-500">0 files</span>
+          </div>
+          <div id="modalArtifactsList" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- Verification Screenshot Preview -->
+        <div id="modalScreenshotSection">
+          <div class="flex items-center justify-between mb-2">
+            <p class="text-xs uppercase tracking-wider text-slate-500 font-medium">Verification Screenshot Preview</p>
+            <a id="modalScreenshotLink" href="#" target="_blank" class="text-xs text-sky-400 hover:text-sky-300 underline">Open Full Image ↗</a>
+          </div>
+          <div class="border border-slate-800 rounded-xl overflow-hidden bg-black/40 max-h-96 flex items-center justify-center">
+            <img id="modalScreenshotImg" src="" alt="Verification Screenshot" class="w-full object-contain max-h-96" />
+          </div>
+        </div>
+
+        <!-- Execution Summary -->
+        <div>
+          <p class="text-xs uppercase tracking-wider text-slate-500 font-medium mb-1.5">Agent Trace &amp; Execution Summary</p>
+          <div id="modalSummary" class="bg-slate-950 border border-slate-800/80 rounded-xl p-4 text-xs font-mono text-slate-300 leading-relaxed whitespace-pre-wrap max-h-60 overflow-y-auto">
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end">
+        <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium transition">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentPage = 1;
+    const pageSize = 10;
+    let currentStatusFilter = '';
+    let totalTasksCount = 0;
+    let totalPagesCount = 1;
+
+    async function fetchTasks() {
+      try {
+        let url = `/api/tasks?page=${currentPage}&page_size=${pageSize}`;
+        if (currentStatusFilter) {
+          url += `&status=${encodeURIComponent(currentStatusFilter)}`;
+        }
+        const res = await fetch(url);
+        const data = await res.json();
+        
+        // Update stats
+        document.getElementById('statTotalApps').innerText = data.stats.total_applications || 0;
+        document.getElementById('statSuccessRuns').innerText = data.stats.successful_runs || 0;
+        document.getElementById('statTokens').innerText = (data.stats.total_tokens_consumed || 0).toLocaleString();
+        document.getElementById('statCost').innerText = '$' + (data.stats.total_cost_usd || 0).toFixed(4);
+
+        // CDP Status for App & Search Browser Instances
+        const b = data.browsers || {};
+        const appEl = document.getElementById('appCdpStatus');
+        if (b.app && b.app.open) {
+          appEl.className = "flex items-center space-x-2 text-xs px-3 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400";
+          appEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>App CDP :9222 Active</span>';
+        } else {
+          appEl.className = "flex items-center space-x-2 text-xs px-3 py-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400";
+          appEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>App CDP :9222 Offline</span>';
+        }
+
+        const searchEl = document.getElementById('searchCdpStatus');
+        if (b.search && b.search.open) {
+          searchEl.className = "flex items-center space-x-2 text-xs px-3 py-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 text-sky-400";
+          searchEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span><span>Search CDP :9223 Active</span>';
+        } else {
+          searchEl.className = "flex items-center space-x-2 text-xs px-3 py-1.5 rounded-full border border-slate-700 bg-slate-800 text-slate-400";
+          searchEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-500"></span><span>Search CDP :9223 Standby</span>';
+        }
+
+        // Active task banner
+        const activeBanner = document.getElementById('activeTaskBanner');
+        const applyBtn = document.getElementById('applyBtn');
+        if (data.active_task && data.active_task.running) {
+          activeBanner.classList.remove('hidden');
+          document.getElementById('activeTaskText').innerText = `Active Task [${data.active_task.task_id}]: Applying to ${data.active_task.job_url}`;
+        } else {
+          activeBanner.classList.add('hidden');
+        }
+
+        totalTasksCount = data.total || 0;
+        totalPagesCount = data.total_pages || 1;
+        document.getElementById('taskCountBadge').innerText = `${totalTasksCount} total`;
+
+        renderTable(data.tasks || []);
+        renderPagination(data);
+      } catch (err) {
+        console.error("Failed to fetch tasks:", err);
+      }
+    }
+
+    function renderTable(tasks) {
+      const tbody = document.getElementById('taskTableBody');
+
+      if (!tasks.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="px-6 py-8 text-center text-slate-600">No application tasks found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = tasks.map(task => {
+        const isReady = task.status.includes('READY') || task.status.includes('APPLIED') || task.status.includes('SUBMITTED');
+        const isQueued = task.status === 'QUEUED';
+        const isProgress = task.status === 'IN_PROGRESS';
+        
+        let statusBg = 'bg-amber-500/10 text-amber-400 border-amber-500/30';
+        if (isReady) statusBg = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+        if (isQueued) statusBg = 'bg-sky-500/10 text-sky-400 border-sky-500/30';
+        if (isProgress) statusBg = 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30 animate-pulse';
+
+        const isReal = (task.mode || '').toLowerCase() === 'real';
+        const modeBadge = isReal ? '<span class="text-[10px] px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800/40">REAL</span>' : '<span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400">TEST</span>';
+        const tokens = (task.total_tokens) ? task.total_tokens.toLocaleString() : '-';
+        const cost = (task.cost_usd !== undefined && task.cost_usd !== null) ? `$${task.cost_usd.toFixed(4)}` : '-';
+
+        return `
+          <tr class="hover:bg-slate-800/30 transition cursor-pointer" onclick="openModal('${task.id}')">
+            <td class="px-6 py-4 whitespace-nowrap">
+              <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${statusBg}">
+                ${task.status}
+              </span>
+            </td>
+            <td class="px-6 py-4 max-w-xs truncate text-slate-300 font-mono text-xs" title="${task.job_url}">
+              ${task.job_url}
+            </td>
+            <td class="px-6 py-4 whitespace-nowrap text-xs text-slate-300 uppercase font-semibold">
+              ${task.portal_family}
+            </td>
+            <td class="px-6 py-4 whitespace-nowrap">
+              ${modeBadge}
+            </td>
+            <td class="px-6 py-4 whitespace-nowrap text-xs text-slate-400">
+              ${task.duration_seconds || 0}s
+            </td>
+            <td class="px-6 py-4 whitespace-nowrap text-xs text-sky-400 font-medium">
+              ${tokens}
+            </td>
+            <td class="px-6 py-4 whitespace-nowrap text-xs text-indigo-400 font-medium">
+              ${cost}
+            </td>
+            <td class="px-6 py-4 whitespace-nowrap text-right text-xs">
+              <button class="text-sky-400 hover:text-sky-300 font-medium">View Details ↗</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderPagination(data) {
+      const start = totalTasksCount > 0 ? (currentPage - 1) * pageSize + 1 : 0;
+      const end = Math.min(currentPage * pageSize, totalTasksCount);
+      document.getElementById('paginationInfo').innerText = `Showing ${start} to ${end} of ${totalTasksCount} tasks`;
+      document.getElementById('pageIndicator').innerText = `Page ${currentPage} / ${totalPagesCount}`;
+
+      document.getElementById('prevBtn').disabled = (currentPage <= 1);
+      document.getElementById('nextBtn').disabled = (currentPage >= totalPagesCount);
+    }
+
+    function changePage(delta) {
+      const target = currentPage + delta;
+      if (target >= 1 && target <= totalPagesCount) {
+        currentPage = target;
+        fetchTasks();
+      }
+    }
+
+    function handleFilterChange() {
+      currentStatusFilter = document.getElementById('statusFilter').value;
+      currentPage = 1;
+      fetchTasks();
+    }
+
+    async function openModal(taskId) {
+      try {
+        const res = await fetch(`/api/tasks/${taskId}`);
+        if (!res.ok) {
+          alert("Could not load task details.");
+          return;
+        }
+        const task = await res.json();
+
+        document.getElementById('modalTaskId').innerText = task.id;
+        document.getElementById('modalStatusBadge').innerText = task.status;
+        
+        const isReady = task.status.includes('READY') || task.status.includes('APPLIED') || task.status.includes('SUBMITTED');
+        const isQueued = task.status === 'QUEUED';
+        let badgeStyle = 'bg-amber-500/10 text-amber-400 border-amber-500/30';
+        if (isReady) badgeStyle = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+        if (isQueued) badgeStyle = 'bg-sky-500/10 text-sky-400 border-sky-500/30';
+        document.getElementById('modalStatusBadge').className = `text-xs px-2.5 py-1 rounded-full font-medium border ${badgeStyle}`;
+
+        document.getElementById('modalModeBadge').innerText = (task.mode || 'TEST').toUpperCase() + ' MODE';
+        document.getElementById('modalPortalBadge').innerText = (task.portal_family || 'GENERIC').toUpperCase();
+
+        document.getElementById('modalJobUrl').href = task.job_url;
+        document.getElementById('modalJobUrlText').innerText = task.job_url;
+
+        document.getElementById('modalDuration').innerText = `${task.duration_seconds || 0}s`;
+        document.getElementById('modalTokens').innerText = (task.total_tokens || 0).toLocaleString();
+        document.getElementById('modalCost').innerText = `$${(task.cost_usd || 0).toFixed(4)} USD`;
+        document.getElementById('modalTimestamp').innerText = new Date(task.timestamp).toLocaleString();
+
+        document.getElementById('modalSummary').innerText = task.summary || "No summary provided.";
+
+        // Render layered artifacts
+        const artifactsListEl = document.getElementById('modalArtifactsList');
+        const artifacts = task.artifacts || [];
+        document.getElementById('modalArtifactsCount').innerText = `${artifacts.length} file(s)`;
+
+        let screenshotUrl = null;
+        if (artifacts.length === 0) {
+          artifactsListEl.innerHTML = '<p class="text-xs text-slate-600 col-span-2">No artifacts recorded yet.</p>';
+        } else {
+          artifactsListEl.innerHTML = artifacts.map(art => {
+            const fileUrl = `/api/tasks/${task.id}/artifacts/${art.file_name}`;
+            if (art.artifact_type.includes('screenshot') || art.file_name.endsWith('.png')) {
+              screenshotUrl = fileUrl;
+            }
+            return `
+              <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 flex items-center justify-between">
+                <div class="flex items-center space-x-2 truncate">
+                  <span class="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 font-mono">${art.artifact_type}</span>
+                  <span class="text-xs font-mono text-slate-300 truncate" title="${art.file_name}">${art.file_name}</span>
+                </div>
+                <a href="${fileUrl}" target="_blank" class="text-xs text-sky-400 hover:text-sky-300 underline ml-2 whitespace-nowrap">Open ↗</a>
+              </div>
+            `;
+          }).join('');
+        }
+
+        // Verification Screenshot Section
+        const imgSection = document.getElementById('modalScreenshotSection');
+        if (screenshotUrl) {
+          imgSection.classList.remove('hidden');
+          document.getElementById('modalScreenshotImg').src = screenshotUrl;
+          document.getElementById('modalScreenshotLink').href = screenshotUrl;
+        } else {
+          imgSection.classList.add('hidden');
+        }
+
+        document.getElementById('detailModal').classList.remove('hidden');
+      } catch (err) {
+        console.error("Error opening modal:", err);
+      }
+    }
+
+    function closeModal() {
+      document.getElementById('detailModal').classList.add('hidden');
+    }
+
+    async function handleApplySubmit(e) {
+      e.preventDefault();
+      const url = document.getElementById('jobUrlInput').value.trim();
+      const mode = document.getElementById('modeSelect').value;
+      if (!url) return;
+
+      try {
+        const res = await fetch('/api/apply', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url, mode })
+        });
+        if (res.ok) {
+          const resData = await res.json();
+          document.getElementById('jobUrlInput').value = '';
+          fetchTasks();
+        } else {
+          const err = await res.json();
+          alert(err.detail || "Failed to enqueue application.");
+        }
+      } catch (err) {
+        alert("Network error: " + err);
+      }
+    }
+
+    // Auto-poll every 3 seconds
+    fetchTasks();
+    setInterval(fetchTasks, 3000);
+  </script>
+</body>
+</html>

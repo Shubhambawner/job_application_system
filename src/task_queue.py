@@ -1,0 +1,125 @@
+import logging
+import queue
+import threading
+import time
+from pathlib import Path
+from typing import Dict, Any, Optional
+
+from launch_browser import is_port_open, launch_browser
+from .agent_runner import AgentRunner
+from .db import JobDatabase
+from .portal_detector import detect_portal
+from .profile_loader import load_candidate_profile
+
+logger = logging.getLogger(__name__)
+
+
+class ApplicationTaskQueue:
+    """Manages asynchronous background processing for autonomous job application tasks."""
+
+    def __init__(self, workspace_dir: Optional[Path] = None):
+        self.workspace_dir = workspace_dir or Path(__file__).resolve().parent.parent
+        self.db = JobDatabase()
+        self.runner = AgentRunner(workspace_dir=self.workspace_dir)
+        self._queue: queue.Queue = queue.Queue()
+        self._active_task: Optional[Dict[str, Any]] = None
+        self._lock = threading.Lock()
+        self._worker_thread = threading.Thread(target=self._worker_loop, daemon=True, name="JobAppWorker")
+        self._worker_thread.start()
+
+    def enqueue(
+        self,
+        job_url: str,
+        mode: str = "test",
+        profile_override: Optional[Dict[str, Any]] = None
+    ) -> str:
+        """Immediately enqueues a job application task and returns its task_id."""
+        task_id = f"task_{int(time.time() * 1000)}"
+        portal_family = detect_portal(job_url)
+        normalized_mode = "real" if mode.lower() == "real" else "test"
+        profile = profile_override if profile_override else load_candidate_profile()
+
+        # Write initial QUEUED state to SQLite DB immediately
+        self.db.create_task(
+            task_id=task_id,
+            job_url=job_url,
+            portal_family=portal_family,
+            mode=normalized_mode,
+            status="QUEUED",
+            profile_snapshot=profile
+        )
+
+        # Enqueue for background execution
+        self._queue.put({
+            "task_id": task_id,
+            "job_url": job_url,
+            "mode": normalized_mode,
+            "profile_override": profile_override
+        })
+        logger.info("Enqueued task %s for %s (%s mode)", task_id, job_url, normalized_mode)
+        return task_id
+
+    def get_active_task(self) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            if self._active_task:
+                return dict(self._active_task)
+            return None
+
+    def get_queue_size(self) -> int:
+        return self._queue.qsize()
+
+    def _worker_loop(self):
+        """Sequential background worker that processes jobs one at a time."""
+        while True:
+            try:
+                item = self._queue.get()
+                task_id = item["task_id"]
+                job_url = item["job_url"]
+                mode = item["mode"]
+                test_mode = (mode == "test")
+                profile_override = item.get("profile_override")
+
+                with self._lock:
+                    self._active_task = {
+                        "task_id": task_id,
+                        "job_url": job_url,
+                        "mode": mode,
+                        "started_at": time.time(),
+                        "running": True
+                    }
+
+                # Ensure browser is running on port 9222 (visible headful mode)
+                try:
+                    if not is_port_open(9222):
+                        logger.info("CDP port 9222 not open; auto-launching headful browser...")
+                        launch_browser(headless=False, port=9222)
+                except Exception as b_err:
+                    logger.warning("Failed to auto-launch browser: %s", b_err)
+
+                # Execute application run
+                try:
+                    self.runner.run_application(
+                        job_url=job_url,
+                        profile_override=profile_override,
+                        test_mode=test_mode,
+                        task_id=task_id
+                    )
+                except Exception as exec_err:
+                    logger.error("Error executing task %s: %s", task_id, exec_err, exc_info=True)
+                    self.db.update_task_progress(
+                        task_id=task_id,
+                        status="ERROR",
+                        summary=f"Worker exception: {exec_err}"
+                    )
+                finally:
+                    with self._lock:
+                        self._active_task = None
+                    self._queue.task_done()
+
+            except Exception as e:
+                logger.error("Unexpected worker loop error: %s", e, exc_info=True)
+                time.sleep(1)
+
+
+# Global singleton instance
+task_queue = ApplicationTaskQueue()
