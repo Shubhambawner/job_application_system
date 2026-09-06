@@ -1,82 +1,66 @@
+// ==========================================
+// CONFIGURATION
+// ==========================================
+// Set a strong, secure secret token here or in Script Properties:
+// PropertiesService.getScriptProperties().setProperty('BEARER_TOKEN', 'your_secure_secret_here');
+const BEARER_TOKEN = PropertiesService.getScriptProperties().getProperty('BEARER_TOKEN') || 'YOUR_BEARER_TOKEN';
+
 /**
- * ==============================================================================
- * Gmail Reader Web App & MCP Tool (Simplified & No Auth)
- * Autonomous Job Application System
- * ==============================================================================
- *
- * Deployment Instructions in Google Apps Script (script.google.com):
- * 1. Open your Apps Script project.
- * 2. Replace the entire code with this file.
- * 3. Click "Deploy" -> "Manage deployments" -> Edit (pencil icon) -> "New version" -> Deploy.
- *    - Execute as: "Me" (<your-email>)
- *    - Who has access: "Anyone"
- * 4. Copy the Web App URL (ends with /exec).
+ * Main Web App Handler for POST requests
  */
-
-function doGet(e) {
-  return handleRequest(e, "GET");
-}
-
 function doPost(e) {
-  return handleRequest(e, "POST");
-}
-
-function handleRequest(e, method) {
-  var params = e ? (e.parameter || {}) : {};
-  var jsonRpc = null;
-
-  if (e && e.postData && e.postData.contents) {
-    try {
-      jsonRpc = JSON.parse(e.postData.contents);
-    } catch (err) {}
-  }
-
-  // --------------------------------------------------------------------------
-  // Mode 1: Fast Direct GET Request (Browser / Python / curl)
-  // Example: GET https://script.google.com/.../exec?seconds=180
-  // Returns raw JSON array of emails directly. Zero JSON-RPC overhead.
-  // --------------------------------------------------------------------------
-  if (method === "GET" && (!jsonRpc || !jsonRpc.method)) {
-    var seconds = parseInt(params.seconds || "300", 10);
-    var emails = fetchRecentEmails(seconds);
-    return createJsonResponse(emails);
-  }
-
-  // --------------------------------------------------------------------------
-  // Mode 2: MCP JSON-RPC 2.0 (for agy and MCP clients)
-  // Handles 'initialize', 'tools/list', and 'tools/call'
-  // --------------------------------------------------------------------------
-  var rpcMethod = (jsonRpc && jsonRpc.method) || params.method || "tools/call";
-  var rpcId = (jsonRpc && jsonRpc.id) || params.id || 1;
-
-  if (rpcMethod === "initialize") {
+  // 1. Validate Authentication
+  if (!authorizeRequest(e)) {
     return createJsonResponse({
-      jsonrpc: "2.0",
-      id: rpcId,
+      jsonrpc: '2.0',
+      error: { code: -32001, message: 'Unauthorized: Missing or invalid Bearer token' },
+      id: null
+    }, 401);
+  }
+
+  // 2. Parse Incoming MCP Payload
+  let request;
+  try {
+    request = JSON.parse(e.postData.contents);
+  } catch (err) {
+    return createJsonResponse({
+      jsonrpc: '2.0',
+      error: { code: -32700, message: 'Parse error: Invalid JSON' },
+      id: null
+    }, 400);
+  }
+
+  const { jsonrpc, id, method, params } = request;
+
+  // 3. MCP Protocol Handlers
+  if (method === 'initialize') {
+    return createJsonResponse({
+      jsonrpc: '2.0',
+      id: id,
       result: {
-        protocolVersion: "2024-11-05",
+        protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: "Gmail-MCP-Reader", version: "2.0.0" }
+        serverInfo: { name: 'Gmail-MCP-Reader', version: '1.0.0' }
       }
     });
   }
 
-  if (rpcMethod === "tools/list") {
+  if (method === 'tools/list') {
     return createJsonResponse({
-      jsonrpc: "2.0",
-      id: rpcId,
+      jsonrpc: '2.0',
+      id: id,
       result: {
         tools: [
           {
-            name: "get_recent_emails",
-            description: "Fetches emails received within the last N seconds (default: 180) along with plain body and HTML content.",
+            name: 'get_recent_emails',
+            description: 'Fetches emails received within the last N seconds (default: 60) along with full content, media, and attachments.',
             inputSchema: {
-              type: "object",
+              type: 'object',
               properties: {
                 seconds: {
-                  type: "integer",
-                  default: 180,
-                  description: "Lookback window in seconds."
+                  type: 'integer',
+                  default: 60,
+                  description: 'Lookback window in seconds.'
                 }
               }
             }
@@ -86,75 +70,110 @@ function handleRequest(e, method) {
     });
   }
 
-  if (rpcMethod === "tools/call") {
-    var args = (jsonRpc && jsonRpc.params && jsonRpc.params.arguments) || {};
-    var lookback = parseInt(args.seconds || params.seconds || "180", 10);
-    var emailList = fetchRecentEmails(lookback);
+  if (method === 'tools/call') {
+    if (params && params.name === 'get_recent_emails') {
+      const seconds = (params.arguments && params.arguments.seconds) ? params.arguments.seconds : 60;
+      const emails = fetchRecentEmails(seconds);
+
+      return createJsonResponse({
+        jsonrpc: '2.0',
+        id: id,
+        result: {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(emails, null, 2)
+            }
+          ]
+        }
+      });
+    }
 
     return createJsonResponse({
-      jsonrpc: "2.0",
-      id: rpcId,
-      result: {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(emailList, null, 2)
-          }
-        ]
-      }
+      jsonrpc: '2.0',
+      error: { code: -32601, message: `Tool non-existent: ${params ? params.name : 'Unknown'}` },
+      id: id
     });
   }
 
   return createJsonResponse({
-    jsonrpc: "2.0",
-    id: rpcId,
-    error: { code: -32601, message: "Method not found: " + rpcMethod }
+    jsonrpc: '2.0',
+    error: { code: -32601, message: 'Method not found' },
+    id: id
   });
 }
 
 /**
- * Searches Gmail for messages received in the last N seconds.
- * Sorted newest first.
+ * Validates the Authorization Bearer token header
  */
-function fetchRecentEmails(seconds) {
-  var now = new Date().getTime();
-  var cutoff = new Date(now - (seconds * 1000));
-  var cutoffSeconds = Math.floor(cutoff.getTime() / 1000);
+function authorizeRequest(e) {
+  // Apps Script normalizes HTTP headers (often lowercase in path context)
+  const authHeader = e.parameter.authorization || 
+                     (e.headers && (e.headers['authorization'] || e.headers['Authorization']));
 
-  // Search using Gmail filter 'after:' timestamp
-  var query = "after:" + cutoffSeconds;
-  var threads = GmailApp.search(query, 0, 10);
-  var results = [];
+  if (!authHeader) return false;
 
-  for (var i = 0; i < threads.length; i++) {
-    var messages = threads[i].getMessages();
-    for (var j = 0; j < messages.length; j++) {
-      var msg = messages[j];
-      var msgDate = msg.getDate();
-      if (msgDate.getTime() >= cutoff.getTime()) {
+  const parts = authHeader.split(' ');
+  if (parts.length !== 2 || parts[0].toLowerCase() !== 'bearer') {
+    return false;
+  }
+
+  return parts[1] === BEARER_TOKEN;
+}
+
+/**
+ * Fetches and parses emails within the last N seconds
+ */
+function fetchRecentEmails(secondsLookback) {
+  const now = Math.floor(Date.now() / 1000);
+  const startTime = now - secondsLookback;
+  
+  // Gmail search query using UNIX epoch timestamp
+  const query = `after:${startTime}`;
+  const threads = GmailApp.search(query);
+  const results = [];
+
+  threads.forEach(thread => {
+    const messages = thread.getMessages();
+    
+    messages.forEach(msg => {
+      const msgDateEpoch = Math.floor(msg.getDate().getTime() / 1000);
+      
+      // Strict verification of time window
+      if (msgDateEpoch >= startTime) {
+        const attachments = msg.getAttachments().map(att => ({
+          fileName: att.getName(),
+          mimeType: att.getContentType(),
+          sizeBytes: att.getSize(),
+          // Encodes image/media files as Base64 data for AI handling
+          base64Data: Utilities.base64Encode(att.getBytes()) 
+        }));
+
         results.push({
           id: msg.getId(),
-          threadId: threads[i].getId(),
+          threadId: thread.getId(),
           from: msg.getFrom(),
           to: msg.getTo(),
           subject: msg.getSubject(),
-          date: msgDate.toISOString(),
+          date: msg.getDate().toISOString(),
           plainBody: msg.getPlainBody(),
-          htmlBody: msg.getBody()
+          htmlBody: msg.getRawContent() ? msg.getBody() : '',
+          attachmentsCount: attachments.length,
+          attachments: attachments
         });
       }
-    }
-  }
-
-  // Sort newest first
-  results.sort(function(a, b) {
-    return new Date(b.date).getTime() - new Date(a.date).getTime();
+    });
   });
 
   return results;
 }
 
-function createJsonResponse(data) {
-  return ContentService.createTextOutput(JSON.stringify(data))
+/**
+ * Utility helper to craft standard JSON HTTP Responses
+ */
+function createJsonResponse(payload, statusCode) {
+  const output = ContentService.createTextOutput(JSON.stringify(payload))
     .setMimeType(ContentService.MimeType.JSON);
+    
+  return output;
 }

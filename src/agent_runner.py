@@ -9,11 +9,11 @@ from typing import Dict, Any, Optional
 from urllib.parse import urlparse
 
 from .credential_manager import CredentialManager
-from .db import JobDatabase
 from .file_store import LayeredFileStore
 from .memory_manager import MemoryManager
 from .portal_detector import detect_portal
 from .profile_loader import load_candidate_profile
+from .supabase_db import SupabaseJobDatabase
 from .usage_tracker import UsageTracker
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,7 @@ class AgentRunner:
         self.credential_mgr = CredentialManager()
         self.memory_mgr = MemoryManager()
         self.usage_tracker = UsageTracker()
-        self.db = JobDatabase()
+        self.db = SupabaseJobDatabase()
         self.file_store = LayeredFileStore()
 
     def construct_agent_prompt(
@@ -105,11 +105,16 @@ All tools are pre-declared and MUST be called directly:
 - browser_tabs: call_mcp_tool(ServerName="playwright", ToolName="browser_tabs", Arguments={{"action": "new"}})
 - get_recent_emails: call_mcp_tool(ServerName="gmail-reader", ToolName="get_recent_emails", Arguments={{"seconds": 300}})
 
+### ⚠️ ABSOLUTE CONSTRAINTS — READ CAREFULLY:
+- **BROWSER-ONLY OPERATIONS**: You may ONLY use the Playwright MCP tools above for browser work. NEVER use `run_command` to check ports, list processes, kill processes (Stop-Process), query netstat/Get-NetTCPConnection, or inspect system state. The Chrome browser on CDP port 9222 is pre-started and the Playwright MCP server is connected — trust it completely.
+- **NO SYSTEM DIAGNOSIS**: If a browser tool call fails, retry it once. Do not pivot to diagnosing or fixing infrastructure. If it fails twice, report the error and stop.
+- **NO FILE SYSTEM SEARCHES**: Never run recursive directory searches. Use only explicitly provided file paths.
+
 ### Execution Instructions:
-1. **Tab Isolation**: Call `browser_tabs(action="new")` at the start to ensure this application runs on its own dedicated tab without interfering with other open agent tabs.
-2. Navigate to the job URL using Playwright MCP tools (`browser_navigate`).
+1. **Tab Isolation**: Call `browser_tabs(action="new")` as the VERY FIRST tool call to open a fresh isolated tab. Then immediately navigate to the job URL.
+2. **Navigate**: `browser_navigate` → `{job_url}`
 3. If on a landing page, locate and click the "Apply" or "Apply Manually" button.
-4. Discover input elements using `browser_snapshot`.
+4. Discover input elements using `browser_snapshot` (returns the ARIA accessibility tree).
 5. Fill all required fields matching the candidate profile keys using targeted `browser_fill_form` (avoid blind `browser_type` to guarantee inputs are populated without focus loss).
 6. Upload the resume from `{profile.get("resume_file_path")}` using `browser_file_upload`.
 7. Answer all screening / custom questions using the candidate's professional background and preferences.
@@ -149,25 +154,30 @@ Summarize any specific form quirks, dynamic element behaviors, custom question f
         # 2. Load dynamic profile
         profile = profile_override if profile_override else load_candidate_profile()
 
-        # 3. Create record in SQLite DB
+        # 3. Resolve candidate resume (supports Cloudflare R2 bucket key, remote URL, or local file)
+        resume_source = (profile_override.get("resume_url") if profile_override else None) or profile.get("resume_url") or profile.get("resume_file_path")
+        local_resume = self.file_store.resolve_resume(task_id, resume_source)
+        if local_resume.exists():
+            profile["resume_file_path"] = str(local_resume.resolve())
+
+        # 4. Create record in DB
         self.db.create_task(
             task_id=task_id,
             job_url=job_url,
             portal_family=portal_family,
             mode=mode,
             status="IN_PROGRESS",
-            profile_snapshot=profile
+            profile_snapshot=profile,
+            resume_url=str(resume_source) if resume_source else ""
         )
 
-        # 4. Copy candidate resume to layered task storage as an artifact
-        resume_src = profile.get("resume_file_path")
-        if resume_src and Path(resume_src).exists():
-            self.file_store.store_file(task_id, "resume.pdf", resume_src)
+        if local_resume.exists():
             self.db.add_task_artifact(
                 task_id=task_id,
                 artifact_type="resume_pdf",
                 file_name="resume.pdf",
-                relative_path=f"artifacts/{task_id}/resume.pdf"
+                relative_path=f"artifacts/{task_id}/resume.pdf",
+                s3_key=f"jobsearch/{task_id}/resume.pdf"
             )
 
         # 5. Check credentials
@@ -210,12 +220,23 @@ Summarize any specific form quirks, dynamic element behaviors, custom question f
 
             # Always save execution trace log artifact
             trace_content = f"--- STDOUT ---\n{stdout}\n\n--- STDERR ---\n{stderr}\n"
-            self.file_store.store_file(task_id, "agent_trace.log", trace_content)
+            dest_trace = self.file_store.store_file(task_id, "agent_trace.log", trace_content)
+            trace_s3_key, trace_s3_url = "", ""
+            if self.file_store.s3:
+                try:
+                    res = self.file_store.s3.upload_file(task_id, "agent_trace.log", dest_trace)
+                    trace_s3_key = res.get("s3_key", "")
+                    trace_s3_url = res.get("s3_url", "")
+                except Exception as s3_err:
+                    logger.warning("Trace S3 upload error: %s", s3_err)
+
             self.db.add_task_artifact(
                 task_id=task_id,
                 artifact_type="execution_log",
                 file_name="agent_trace.log",
-                relative_path=f"artifacts/{task_id}/agent_trace.log"
+                relative_path=f"artifacts/{task_id}/agent_trace.log",
+                s3_key=trace_s3_key,
+                s3_url=trace_s3_url
             )
 
             # Try to find and save conversation transcript
@@ -242,12 +263,23 @@ Summarize any specific form quirks, dynamic element behaviors, custom question f
                             agy_transcript = latest
 
             if agy_transcript and agy_transcript.exists():
-                self.file_store.store_file(task_id, "transcript.jsonl", agy_transcript)
+                dest_tr = self.file_store.store_file(task_id, "transcript.jsonl", agy_transcript)
+                tr_s3_key, tr_s3_url = "", ""
+                if self.file_store.s3:
+                    try:
+                        res = self.file_store.s3.upload_file(task_id, "transcript.jsonl", dest_tr)
+                        tr_s3_key = res.get("s3_key", "")
+                        tr_s3_url = res.get("s3_url", "")
+                    except Exception as s3_err:
+                        logger.warning("Transcript S3 upload error: %s", s3_err)
+
                 self.db.add_task_artifact(
                     task_id=task_id,
                     artifact_type="raw_transcript",
                     file_name="transcript.jsonl",
-                    relative_path=f"artifacts/{task_id}/transcript.jsonl"
+                    relative_path=f"artifacts/{task_id}/transcript.jsonl",
+                    s3_key=tr_s3_key,
+                    s3_url=tr_s3_url
                 )
 
             if proc.returncode != 0:
@@ -274,26 +306,61 @@ Summarize any specific form quirks, dynamic element behaviors, custom question f
                     self.memory_mgr.append_learnings(portal_family, new_learnings)
                     print(f"\n[memory] Recorded new learnings for {portal_family} into permanent memory.")
 
-            # 9. Verify and register screenshot artifact
+            # 9. Verify and register screenshot artifacts
+            task_artifacts_dir = self.file_store.get_task_dir(task_id)
             screenshot_dest = Path(screenshot_abs_path)
-            if not screenshot_dest.exists():
-                fallback_screenshot = self.workspace_dir / "screenshots" / "review.png"
-                if fallback_screenshot.exists():
-                    shutil.copy(str(fallback_screenshot), screenshot_abs_path)
+            has_screenshot = screenshot_dest.exists() and screenshot_dest.is_file()
 
-            if screenshot_dest.exists():
+            if has_screenshot:
+                rev_s3_key, rev_s3_url = "", ""
+                if self.file_store.s3:
+                    try:
+                        res = self.file_store.s3.upload_file(task_id, "screenshot_review.png", screenshot_dest)
+                        rev_s3_key = res.get("s3_key", "")
+                        rev_s3_url = res.get("s3_url", "")
+                    except Exception as s3_err:
+                        logger.warning("Review screenshot S3 upload error: %s", s3_err)
+
                 self.db.add_task_artifact(
                     task_id=task_id,
                     artifact_type="screenshot_review",
                     file_name="screenshot_review.png",
-                    relative_path=f"artifacts/{task_id}/screenshot_review.png"
+                    relative_path=f"artifacts/{task_id}/screenshot_review.png",
+                    s3_key=rev_s3_key,
+                    s3_url=rev_s3_url
                 )
 
-            # 10. Update SQLite task record
+            # Check for screenshot_submitted.png (captured in real mode)
+            submitted_dest = task_artifacts_dir / "screenshot_submitted.png"
+            if submitted_dest.exists() and submitted_dest.is_file():
+                sub_s3_key, sub_s3_url = "", ""
+                if self.file_store.s3:
+                    try:
+                        res = self.file_store.s3.upload_file(task_id, "screenshot_submitted.png", submitted_dest)
+                        sub_s3_key = res.get("s3_key", "")
+                        sub_s3_url = res.get("s3_url", "")
+                    except Exception as s3_err:
+                        logger.warning("Submitted screenshot S3 upload error: %s", s3_err)
+
+                self.db.add_task_artifact(
+                    task_id=task_id,
+                    artifact_type="screenshot_submitted",
+                    file_name="screenshot_submitted.png",
+                    relative_path=f"artifacts/{task_id}/screenshot_submitted.png",
+                    s3_key=sub_s3_key,
+                    s3_url=sub_s3_url
+                )
+
+            # 10. Update task record
             if test_mode:
-                status = "READY_FOR_REVIEW" if "review" in response_text.lower() or "stopped" in response_text.lower() or "halt" in response_text.lower() else "COMPLETED"
+                if has_screenshot:
+                    status = "READY_FOR_REVIEW"
+                elif "interrupted" in response_text.lower() or "error" in response_text.lower():
+                    status = "INTERRUPTED"
+                else:
+                    status = "INCOMPLETE"
             else:
-                status = "SUBMITTED" if "submit" in response_text.lower() or "applied" in response_text.lower() else "COMPLETED"
+                status = "SUBMITTED" if ("submit" in response_text.lower() or "applied" in response_text.lower()) else "INCOMPLETE"
 
             cost_usd = self.usage_tracker.calculate_cost(usage)
             self.db.update_task_progress(

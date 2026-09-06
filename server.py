@@ -10,10 +10,10 @@ from pydantic import BaseModel
 
 from launch_browser import is_port_open, launch_browser, get_browser_status
 from src.credential_manager import CredentialManager
-from src.db import JobDatabase
 from src.file_store import LayeredFileStore
 from src.mcp_server import mcp
 from src.memory_manager import MemoryManager
+from src.supabase_db import SupabaseJobDatabase
 from src.task_queue import task_queue
 
 logger = logging.getLogger(__name__)
@@ -24,7 +24,7 @@ ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
 SCREENSHOTS_DIR = BASE_DIR / "screenshots"
 SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
 
-db = JobDatabase()
+db = SupabaseJobDatabase()
 file_store = LayeredFileStore(base_dir=ARTIFACTS_DIR)
 cred_mgr = CredentialManager()
 mem_mgr = MemoryManager()
@@ -54,6 +54,7 @@ class ApplyRequest(BaseModel):
     url: str
     mode: str = "test"  # "test" or "real"
     profile_override: Optional[Dict[str, Any]] = None
+    resume_url: Optional[str] = None
 
 
 @app.get("/api/tasks")
@@ -85,6 +86,17 @@ def get_tasks(
 def get_browsers():
     """Returns the live status of all dedicated agent browser instances."""
     return get_browser_status()
+
+
+@app.get("/api/queue")
+def get_queue():
+    """Returns real-time queue status from Supabase task_queue."""
+    return {
+        "metrics": db.get_queue_metrics(),
+        "active_worker_task": task_queue.get_active_task(),
+        "capacity_available": not (task_queue.get_active_task() and task_queue.get_active_task().get("running")),
+        "browser_port_open": is_port_open(9222)
+    }
 
 
 @app.get("/api/tasks/{task_id}")
@@ -130,7 +142,8 @@ def trigger_apply(req: ApplyRequest):
     task_id = task_queue.enqueue(
         job_url=req.url,
         mode=req.mode,
-        profile_override=req.profile_override
+        profile_override=req.profile_override,
+        resume_url=req.resume_url
     )
     return {
         "status": "QUEUED",

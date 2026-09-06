@@ -7,9 +7,9 @@ from typing import Dict, Any, Optional
 
 from launch_browser import is_port_open, launch_browser
 from .agent_runner import AgentRunner
-from .db import JobDatabase
 from .portal_detector import detect_portal
 from .profile_loader import load_candidate_profile
+from .supabase_db import SupabaseJobDatabase
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ class ApplicationTaskQueue:
 
     def __init__(self, workspace_dir: Optional[Path] = None):
         self.workspace_dir = workspace_dir or Path(__file__).resolve().parent.parent
-        self.db = JobDatabase()
+        self.db = SupabaseJobDatabase()
         self.runner = AgentRunner(workspace_dir=self.workspace_dir)
         self._queue: queue.Queue = queue.Queue()
         self._active_task: Optional[Dict[str, Any]] = None
@@ -31,32 +31,46 @@ class ApplicationTaskQueue:
         self,
         job_url: str,
         mode: str = "test",
-        profile_override: Optional[Dict[str, Any]] = None
+        profile_override: Optional[Dict[str, Any]] = None,
+        resume_url: Optional[str] = None
     ) -> str:
         """Immediately enqueues a job application task and returns its task_id."""
         task_id = f"task_{int(time.time() * 1000)}"
         portal_family = detect_portal(job_url)
         normalized_mode = "real" if mode.lower() == "real" else "test"
         profile = profile_override if profile_override else load_candidate_profile()
+        if resume_url:
+            profile["resume_url"] = resume_url
 
-        # Write initial QUEUED state to SQLite DB immediately
+        # Write initial QUEUED state to Supabase tasks table
         self.db.create_task(
             task_id=task_id,
             job_url=job_url,
             portal_family=portal_family,
             mode=normalized_mode,
             status="QUEUED",
-            profile_snapshot=profile
+            profile_snapshot=profile,
+            resume_url=resume_url
         )
 
-        # Enqueue for background execution
+        # Enqueue into Supabase task_queue table for pull-based workers
+        self.db.enqueue_to_queue(
+            job_url=job_url,
+            mode=normalized_mode,
+            resume_url=resume_url or "",
+            profile_override=profile,
+            task_id=task_id
+        )
+
+        # Enqueue for local in-memory execution as well
         self._queue.put({
             "task_id": task_id,
             "job_url": job_url,
             "mode": normalized_mode,
-            "profile_override": profile_override
+            "profile_override": profile,
+            "resume_url": resume_url
         })
-        logger.info("Enqueued task %s for %s (%s mode)", task_id, job_url, normalized_mode)
+        logger.info("Enqueued task %s for %s (%s mode, resume: %s)", task_id, job_url, normalized_mode, resume_url or "default")
         return task_id
 
     def get_active_task(self) -> Optional[Dict[str, Any]]:
@@ -104,6 +118,7 @@ class ApplicationTaskQueue:
                         test_mode=test_mode,
                         task_id=task_id
                     )
+                    self.db.complete_queued_task(task_id=task_id, status="COMPLETED")
                 except Exception as exec_err:
                     logger.error("Error executing task %s: %s", task_id, exec_err, exc_info=True)
                     self.db.update_task_progress(
@@ -111,6 +126,7 @@ class ApplicationTaskQueue:
                         status="ERROR",
                         summary=f"Worker exception: {exec_err}"
                     )
+                    self.db.complete_queued_task(task_id=task_id, status="FAILED", error_message=str(exec_err))
                 finally:
                     with self._lock:
                         self._active_task = None

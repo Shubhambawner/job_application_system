@@ -5,15 +5,15 @@ from typing import Dict, Any, Optional
 
 from mcp.server.fastmcp import FastMCP
 
-from .db import JobDatabase
 from .file_store import LayeredFileStore
 from .memory_manager import MemoryManager
+from .supabase_db import SupabaseJobDatabase
 from .task_queue import task_queue
 
 logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-db = JobDatabase()
+db = SupabaseJobDatabase()
 file_store = LayeredFileStore()
 memory_mgr = MemoryManager()
 
@@ -25,20 +25,32 @@ mcp = FastMCP("job-application-system")
 
 @mcp.tool(
     name="apply_to_job",
-    description="Asynchronously enqueues an autonomous job application task. Returns task_id immediately without blocking."
+    description="Asynchronously enqueues an autonomous job application task into the Supabase queue. Returns task_id immediately without blocking."
 )
 def apply_to_job(
     url: str,
     mode: str = "test",
-    profile_override: Optional[Dict[str, Any]] = None
+    resume_url: Optional[str] = None,
+    profile_override: Optional[Dict[str, Any]] = None,
+    priority: int = 0
 ) -> Dict[str, Any]:
-    """Enqueues a job application task. Mode can be 'test' (stops at review) or 'real' (submits)."""
-    task_id = task_queue.enqueue(job_url=url, mode=mode, profile_override=profile_override)
+    """Enqueues a job application task into the queue. Mode can be 'test' (stops at review) or 'real' (submits)."""
+    task_id = db.enqueue_to_queue(
+        job_url=url,
+        mode=mode,
+        resume_url=resume_url or "",
+        profile_override=profile_override,
+        priority=priority
+    )
+    # Also feed local in-memory queue for hybrid/local processing
+    task_queue.enqueue(job_url=url, mode=mode, profile_override=profile_override, resume_url=resume_url)
     return {
         "task_id": task_id,
         "status": "QUEUED",
         "job_url": url,
         "mode": mode,
+        "resume_url": resume_url,
+        "priority": priority,
         "message": f"Job application queued. Poll get_task_status('{task_id}') or read resource tasks://{task_id}."
     }
 
@@ -92,7 +104,21 @@ def get_portal_memory(portal: str) -> Dict[str, Any]:
     return {"portal": portal, "content": playbook}
 
 
+@mcp.tool(
+    name="get_queue_status",
+    description="Fetches real-time metrics of the Supabase task queue (QUEUED, CLAIMED, COMPLETED, FAILED counts)."
+)
+def get_queue_status() -> Dict[str, Any]:
+    return db.get_queue_metrics()
+
+
 # --- MCP RESOURCES ---
+
+@mcp.resource("queue://status", mime_type="application/json")
+def resource_queue_status() -> str:
+    """Returns current Supabase task queue metrics."""
+    return json.dumps(db.get_queue_metrics(), indent=2)
+
 
 @mcp.resource("tasks://list", mime_type="application/json")
 def resource_tasks_list() -> str:

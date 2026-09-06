@@ -58,3 +58,18 @@ Workday is a multi-step wizard Applicant Tracking System (ATS). It typically req
 - **Indian State Diacritics**: Workday's standard state dropdown for India lists Karnataka with an accent macron (`Karnātaka`), which will fail exact ASCII text matching if not normalized or selected via ref/option indexing.
 - **Human Bot-Filter Question**: Credit Acceptance incorporates an anti-bot screening question within the Application Questions step (*"We like to keep things human here. To help us filter out bots, please tell us: What is two plus two?"* with option choices `2`, `1972`, `6`, `4`, `18`). Future runs targeting this portal family should automatically map basic arithmetic challenge questions to their evaluated numeric values.
 - **Workday File Upload Modal State**: In Playwright MCP, clicking the Workday "Select files" button triggers a modal file chooser event. Calling `browser_file_upload` while this modal is active immediately dispatches the file payload without needing OS dialog workarounds.
+
+
+### Discovered Nuances & Tips
+1. **Mandatory Candidate Photo Verification**:
+   - S&P Global's Workday instance requires an identity verification headshot (`Photo Upload*`) on Step 4 (Application Questions 2 of 2) for virtual interview identity matching.
+   - The file input must be uploaded from within the MCP allowed filesystem root (e.g. `D:\job_application_system\...`). Storing candidate assets inside the project's task artifacts path ensures clean dispatch through the Playwright MCP `browser_file_upload` tool without security root boundary exceptions.
+
+2. **Workday Checkbox State Toggling**:
+   - On the Terms and Conditions agreement checkbox (`Yes, I acknowledge that I have read and understand the policy.*`), clicking the parent `<label>` element reliably toggles the underlying input to `[checked]`, whereas targeting the inner checkbox directly may only focus the control.
+
+3. **Notice Period Formatting**:
+   - Workday questionnaire options for notice periods use bracketed ranges: `Less than 30 days`, `30 to 59 days`, `60 to 89 days`, and `90 or more days`. A candidate profile fact specifying `"notice_period": "2 months"` maps directly to the `60 to 89 days` bracket.
+
+4. **Multi-level Hierarchical Sources**:
+   - When selecting `"how_did_you_hear"` via search dropdown, typing `"LinkedIn"` filters the dropdown to `LinkedIn Job Board` and `Contacted by Recruiter - LinkedIn`, whereas entering high-level generic strings like `"Company Website"` can return no direct matches if mapped beneath subcategories.

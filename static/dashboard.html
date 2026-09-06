@@ -71,7 +71,7 @@
       <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
         <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Applications</p>
         <p id="statTotalApps" class="text-2xl font-bold mt-2 text-white">0</p>
-        <p class="text-xs text-slate-500 mt-1">Stored in SQLite</p>
+        <p class="text-xs text-slate-500 mt-1">Stored in Supabase + Cloudflare S3</p>
       </div>
       <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
         <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Successful / Ready</p>
@@ -97,13 +97,22 @@
       </h2>
       <form id="applyForm" onsubmit="handleApplySubmit(event)" class="space-y-4">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div class="lg:col-span-8">
+          <div class="lg:col-span-6">
             <label class="block text-xs font-medium text-slate-400 mb-1.5">Job Application Link</label>
             <input
               type="url"
               id="jobUrlInput"
               required
               placeholder="e.g. https://jobs.ashbyhq.com/company/job-id/application or Workday URL"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+            />
+          </div>
+          <div class="lg:col-span-4">
+            <label class="block text-xs font-medium text-slate-400 mb-1.5">Resume Cloud URL (Optional R2 / S3 / HTTP)</label>
+            <input
+              type="text"
+              id="resumeUrlInput"
+              placeholder="e.g. https://... or jobsearch/resume.pdf"
               class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
             />
           </div>
@@ -117,15 +126,15 @@
               <option value="real">Real Mode (Submit)</option>
             </select>
           </div>
-          <div class="lg:col-span-2 flex items-end">
-            <button
-              type="submit"
-              id="applyBtn"
-              class="w-full bg-sky-600 hover:bg-sky-500 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-sm hover:shadow-sky-500/20 transition flex items-center justify-center space-x-2"
-            >
-              <span>Queue Task</span>
-            </button>
-          </div>
+        </div>
+        <div class="flex justify-end">
+          <button
+            type="submit"
+            id="applyBtn"
+            class="bg-sky-600 hover:bg-sky-500 text-white font-medium py-2.5 px-6 rounded-lg text-sm shadow-sm hover:shadow-sky-500/20 transition flex items-center justify-center space-x-2"
+          >
+            <span>Queue Task</span>
+          </button>
         </div>
       </form>
       <div id="activeTaskBanner" class="hidden mt-4 p-3 bg-sky-950/40 border border-sky-800/40 rounded-lg flex items-center space-x-3 text-xs text-sky-300">
@@ -478,13 +487,17 @@
             if (art.artifact_type.includes('screenshot') || art.file_name.endsWith('.png')) {
               screenshotUrl = fileUrl;
             }
+            const s3Badge = art.s3_url ? `<a href="${art.s3_url}" target="_blank" class="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/40 hover:bg-emerald-900 transition whitespace-nowrap">R2 Cloud ☁️</a>` : '';
             return `
               <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 flex items-center justify-between">
                 <div class="flex items-center space-x-2 truncate">
                   <span class="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 font-mono">${art.artifact_type}</span>
                   <span class="text-xs font-mono text-slate-300 truncate" title="${art.file_name}">${art.file_name}</span>
                 </div>
-                <a href="${fileUrl}" target="_blank" class="text-xs text-sky-400 hover:text-sky-300 underline ml-2 whitespace-nowrap">Open ↗</a>
+                <div class="flex items-center space-x-2 ml-2">
+                  ${s3Badge}
+                  <a href="${fileUrl}" target="_blank" class="text-xs text-sky-400 hover:text-sky-300 underline whitespace-nowrap">Local ↗</a>
+                </div>
               </div>
             `;
           }).join('');
@@ -513,18 +526,23 @@
     async function handleApplySubmit(e) {
       e.preventDefault();
       const url = document.getElementById('jobUrlInput').value.trim();
+      const resume_url = document.getElementById('resumeUrlInput').value.trim();
       const mode = document.getElementById('modeSelect').value;
       if (!url) return;
 
       try {
+        const payload = { url, mode };
+        if (resume_url) payload.resume_url = resume_url;
+
         const res = await fetch('/api/apply', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url, mode })
+          body: JSON.stringify(payload)
         });
         if (res.ok) {
           const resData = await res.json();
           document.getElementById('jobUrlInput').value = '';
+          document.getElementById('resumeUrlInput').value = '';
           fetchTasks();
         } else {
           const err = await res.json();

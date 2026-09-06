@@ -32,3 +32,7 @@ All Playwright tools are pre-declared. NEVER call `list_dir`, `view_file`, or se
   - If registering anew, use the candidate profile email and the system master password token, then record the credentials.
   - For verification emails, activation links, or OTPs, call `call_mcp_tool(ServerName="gmail-reader", ToolName="get_recent_emails", Arguments={"seconds": 300})` or execute `python -m src.email_service --seconds 300`.
   - The agent inspects the full raw email body (`plainBody` / `htmlBody`) and autonomously decides what action to perform (e.g. navigate to an activation URL, type an OTP into an input) with no hard tying to any single type.
+- **⚠️ ABSOLUTE CONSTRAINTS**:
+  - **BROWSER-ONLY**: NEVER use `run_command` to check ports, inspect/kill processes, or diagnose system state. The Chrome browser on port 9222 and Playwright MCP are pre-configured — use them directly.
+  - **NO SYSTEM DIAGNOSIS**: If a Playwright tool call fails, retry once only. Never pivot to infrastructure debugging.
+  - **NO FILE SYSTEM SEARCHES**: Never run recursive directory searches. Use only explicitly provided paths.
