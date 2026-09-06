@@ -3,16 +3,18 @@ import logging
 from pathlib import Path
 from typing import Dict, Any, Optional
 
+from .config import config
+
 logger = logging.getLogger(__name__)
 
-CREDENTIALS_FILE = Path(__file__).resolve().parent.parent / "credentials" / "portal_accounts.json"
+CREDENTIALS_FILE = config.credentials_file
 
 
 class CredentialManager:
     """Manages portal login credentials, tracking accounts and reusing standard master passwords."""
 
-    def __init__(self, filepath: Path = CREDENTIALS_FILE):
-        self.filepath = filepath
+    def __init__(self, filepath: Optional[Path] = None):
+        self.filepath = filepath or config.credentials_file
         self.data = self._load()
 
     def _load(self) -> Dict[str, Any]:

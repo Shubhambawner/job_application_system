@@ -8,11 +8,12 @@ from typing import Dict, Any, List, Optional, Tuple
 from supabase import create_client, Client
 from postgrest.exceptions import APIError
 
+from .config import config
+
 logger = logging.getLogger(__name__)
 
-# Credentials from dev_resources/supabase.md
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvpyxgqfqucisffomzg.supabase.co")
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "YOUR_SUPABASE_PUBLISHABLE_KEY")
+SUPABASE_URL = config.supabase_url
+SUPABASE_KEY = config.supabase_key
 
 
 class SupabaseJobDatabase:
@@ -24,12 +25,12 @@ class SupabaseJobDatabase:
 
     def __init__(
         self,
-        supabase_url: str = SUPABASE_URL,
-        supabase_key: str = SUPABASE_KEY
+        supabase_url: Optional[str] = None,
+        supabase_key: Optional[str] = None
     ):
-        self.supabase_url = supabase_url
-        self.supabase_key = supabase_key
-        self.client: Client = create_client(supabase_url, supabase_key)
+        self.supabase_url = supabase_url or config.supabase_url
+        self.supabase_key = supabase_key or config.supabase_key
+        self.client: Client = create_client(self.supabase_url, self.supabase_key)
 
     def _write_resilient(self, write_fn, data: Dict[str, Any]) -> None:
         """

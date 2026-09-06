@@ -23,6 +23,8 @@ from .supabase_db import SupabaseJobDatabase
 from .task_recorder import TaskVisualRecorder
 from .usage_tracker import UsageTracker
 
+from .config import config
+
 logger = logging.getLogger(__name__)
 
 
@@ -34,7 +36,7 @@ class AgentRunner:
         workspace_dir: Optional[Path] = None,
         pricing: Optional[Dict[str, float]] = None
     ):
-        self.workspace_dir = workspace_dir or Path(__file__).resolve().parent.parent
+        self.workspace_dir = Path(workspace_dir).resolve() if workspace_dir else config.base_dir
         self.credential_mgr = CredentialManager()
         self.memory_mgr = MemoryManager()
         self.usage_tracker = UsageTracker()

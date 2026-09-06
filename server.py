@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from src.config import config
 from launch_browser import is_port_open, launch_browser, get_browser_status
 from src.credential_manager import CredentialManager
 from src.file_store import LayeredFileStore
@@ -20,11 +21,10 @@ from src.task_queue import task_queue
 
 logger = logging.getLogger(__name__)
 
-BASE_DIR = Path(__file__).resolve().parent
-ARTIFACTS_DIR = BASE_DIR / "artifacts"
-ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
-SCREENSHOTS_DIR = BASE_DIR / "screenshots"
-SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+config.ensure_directories()
+BASE_DIR = config.base_dir
+ARTIFACTS_DIR = config.artifacts_dir
+SCREENSHOTS_DIR = config.screenshots_dir
 
 db = SupabaseJobDatabase()
 file_store = LayeredFileStore(base_dir=ARTIFACTS_DIR)
@@ -57,7 +57,11 @@ class ApplyRequest(BaseModel):
     mode: str = "test"  # "test" or "real"
     profile_override: Optional[Dict[str, Any]] = None
     resume_url: Optional[str] = None
-    model: Optional[str] = None  # e.g. "gemini-3.7-flash-low", "gpt-oss-120b-medium", etc.
+    resume_path: Optional[str] = None
+    job_description: Optional[str] = None
+    company_description: Optional[str] = None
+    engine: Optional[str] = None
+    model: Optional[str] = None
 
 
 def _resolve_task_model(r: Dict[str, Any]) -> str:
@@ -227,19 +231,50 @@ def update_profile(req: ProfileUpdateRequest):
 
 
 
+class AnswerRequest(BaseModel):
+    question: str
+    company: Optional[str] = ""
+    role: Optional[str] = ""
+    max_words: Optional[int] = None
+
+
+@app.post("/api/answer")
+def answer_question(req: AnswerRequest):
+    """Answers subjective application questions using candidate ground truth dossier or external QA agent."""
+    from src.narrative_copilot import generate_narrative_answer
+    answer = generate_narrative_answer(
+        question=req.question,
+        company=req.company or "",
+        role=req.role or "",
+        max_words=req.max_words
+    )
+    return {
+        "question": req.question,
+        "company": req.company,
+        "role": req.role,
+        "answer": answer,
+        "word_count": len(answer.split())
+    }
+
+
 @app.post("/api/apply")
 def trigger_apply(req: ApplyRequest):
     """Asynchronously enqueues a job application. Returns immediately with task_id."""
-    active = task_queue.get_active_task()
-    if active and active.get("running"):
-        # We can either reject or queue it up. Our queue supports queuing!
-        pass
+    profile_data = dict(req.profile_override or {})
+    if req.job_description:
+        profile_data["job_description"] = req.job_description
+    if req.company_description:
+        profile_data["company_description"] = req.company_description
+    if req.engine:
+        profile_data["engine"] = req.engine
+
+    resume = req.resume_path or req.resume_url
 
     task_id = task_queue.enqueue(
         job_url=req.url,
         mode=req.mode,
-        profile_override=req.profile_override,
-        resume_url=req.resume_url,
+        profile_override=profile_data if profile_data else None,
+        resume_url=resume,
         model=req.model
     )
     return {
@@ -247,6 +282,7 @@ def trigger_apply(req: ApplyRequest):
         "task_id": task_id,
         "job_url": req.url,
         "mode": req.mode,
+        "engine": req.engine or config.default_engine,
         "queue_position": task_queue.get_queue_size()
     }
 
@@ -284,7 +320,7 @@ def trigger_distillation(portal: str):
 
 @app.get("/", response_class=HTMLResponse)
 def index():
-    html_file = BASE_DIR / "static" / "dashboard.html"
+    html_file = config.static_dir / "dashboard.html"
     if html_file.exists():
         return HTMLResponse(
             html_file.read_text(encoding="utf-8"),
@@ -301,8 +337,8 @@ if __name__ == "__main__":
     import uvicorn
     print("\n" + "=" * 60)
     print("  Autonomous Job Application Command Center & MCP Server")
-    print("  Dashboard: http://127.0.0.1:8000")
-    print("  MCP SSE:   http://127.0.0.1:8000/sse")
+    print(f"  Dashboard: http://127.0.0.1:{config.server_port}")
+    print(f"  MCP SSE:   http://127.0.0.1:{config.server_port}/sse")
     print("=" * 60 + "\n")
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    uvicorn.run(app, host=config.server_host, port=config.server_port)
 

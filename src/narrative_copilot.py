@@ -3,11 +3,13 @@ import logging
 from pathlib import Path
 from typing import Dict, Any, Optional
 
+import urllib.request
+from .config import config
+from .profile_loader import _get_client
+
 logger = logging.getLogger(__name__)
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-
-from .profile_loader import _get_client
+BASE_DIR = config.base_dir
 
 
 def load_dossier() -> Dict[str, Any]:
@@ -22,6 +24,38 @@ def load_dossier() -> Dict[str, Any]:
     return {}
 
 
+def _call_external_qa_agent(
+    question: str,
+    company: str = "",
+    role: str = "",
+    max_words: Optional[int] = None
+) -> Optional[str]:
+    """Delegates question answering to Ecosystem Agent 3 (Question Answering Agent) if configured."""
+    if not config.qa_agent_url:
+        return None
+    try:
+        payload = json.dumps({
+            "question": question,
+            "company": company,
+            "role": role,
+            "max_words": max_words
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            config.qa_agent_url,
+            data=payload,
+            headers={"Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if isinstance(data, dict) and "answer" in data:
+                return data["answer"]
+            elif isinstance(data, str):
+                return data
+    except Exception as e:
+        logger.warning("External QA agent at %s unavailable (%s); falling back to local dossier", config.qa_agent_url, e)
+    return None
+
+
 def generate_narrative_answer(
     question: str,
     company: str = "",
@@ -31,8 +65,14 @@ def generate_narrative_answer(
     """
     Generates a tailored, grounded first-person response to subjective job application questions
     (e.g., 'Tell us about a project', 'Why join us', 'Describe an impact').
-    References candidate ground truth from master_dossier in Supabase.
+    Delegates to external Question Answering Agent if configured, otherwise references candidate
+    ground truth from master_dossier in Supabase.
     """
+    # Try ecosystem QA agent if connected
+    external_answer = _call_external_qa_agent(question, company, role, max_words)
+    if external_answer:
+        return external_answer
+
     dossier = load_dossier()
     q_lower = question.lower()
     

@@ -10,12 +10,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, Optional, List
 
+from .config import config
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+DEFAULT_STATIC_DIR = config.static_dir
 
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvpyxgqfqucisffomzg.supabase.co")
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "YOUR_SUPABASE_PUBLISHABLE_KEY")
+SUPABASE_URL = config.supabase_url
+SUPABASE_KEY = config.supabase_key
 
 _supabase_client = None
 

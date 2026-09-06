@@ -11,7 +11,9 @@ from typing import List, Optional, Dict
 # fallback cascade, and default picks all live in config/models.json so new
 # models/engines can be added or reordered without touching this file.
 # ─────────────────────────────────────────────────────────────────────────────
-MODELS_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "models.json"
+from .config import config
+
+MODELS_CONFIG_PATH = config.models_config_path
 
 
 def _load_models_config() -> Dict:
@@ -186,7 +188,7 @@ def detect_portal(url: str) -> str:
     return "generic"
 
 
-MEMORY_PORTALS_DIR = Path(__file__).resolve().parent.parent / "memory" / "portals"
+MEMORY_PORTALS_DIR = config.memory_dir / "portals"
 
 
 def get_recommended_model(url: str, portal_family: str = None) -> str:

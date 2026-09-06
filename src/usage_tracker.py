@@ -4,16 +4,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, Optional
 
+from .config import config
+
 logger = logging.getLogger(__name__)
 
-AUDIT_FILE = Path(__file__).resolve().parent.parent / "logs" / "audit_trail.json"
+AUDIT_FILE = config.audit_file
 
 
 class UsageTracker:
     """Tracks and logs detailed token usage, model telemetry, and execution audit trails for all job applications."""
 
-    def __init__(self, audit_file: Path = AUDIT_FILE):
-        self.audit_file = audit_file
+    def __init__(self, audit_file: Optional[Path] = None):
+        self.audit_file = audit_file or config.audit_file
         self.audit_file.parent.mkdir(parents=True, exist_ok=True)
         self.records = self._load()
 

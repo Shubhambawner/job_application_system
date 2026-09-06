@@ -4,21 +4,23 @@ import sys
 from pathlib import Path
 from typing import List
 
+from src.config import config
 from launch_browser import is_port_open, launch_browser
 from src.agent_runner import AgentRunner
 from src.profile_loader import load_candidate_profile
 from src.usage_tracker import UsageTracker
 
-TEST_INPUTS_PATH = Path(__file__).resolve().parent / "dev_resources" / "test_inputs"
+TEST_INPUTS_PATH = config.test_inputs_path
 
 
-def parse_test_inputs(filepath: Path = TEST_INPUTS_PATH) -> List[str]:
+def parse_test_inputs(filepath: Optional[Path] = None) -> List[str]:
     """Parse valid URLs from test_inputs file."""
-    if not filepath.exists():
-        print(f"[error] Test inputs file not found at {filepath}")
+    path = filepath or config.test_inputs_path
+    if not path.exists():
+        print(f"[error] Test inputs file not found at {path}")
         return []
 
-    lines = filepath.read_text(encoding="utf-8").splitlines()
+    lines = path.read_text(encoding="utf-8").splitlines()
     urls = []
     for line in lines:
         line = line.strip()
@@ -28,10 +30,10 @@ def parse_test_inputs(filepath: Path = TEST_INPUTS_PATH) -> List[str]:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Autonomous Job Application Runner using Antigravity CLI")
+    parser = argparse.ArgumentParser(description="Autonomous Job Application Runner")
     parser.add_argument("--url", type=str, help="Job application URL to process")
-
-    parser.add_argument("--test-inputs", action="store_true", help="Process job URLs from dev_resources/test_inputs")
+    parser.add_argument("--engine", type=str, default=config.default_engine, choices=["claude", "agy"], help="Execution engine (claude or agy)")
+    parser.add_argument("--test-inputs", action="store_true", help="Process job URLs from test_inputs")
     parser.add_argument("--headless", action="store_true", help="Run browser in headless mode")
     parser.add_argument("--profile", type=str, help="Custom path to candidate profile JSON")
     parser.add_argument("--real", action="store_true", help="Execute REAL submission (default is safe TEST mode that stops at review)")
@@ -86,7 +88,7 @@ def main():
     for idx, url in enumerate(urls_to_process, 1):
         print(f"\n>>> [{idx}/{len(urls_to_process)}] Processing target:")
         print(f"    {url}")
-        runner.run_application(job_url=url, profile_override=profile_data, test_mode=not args.real)
+        runner.run_application(job_url=url, profile_override=profile_data, test_mode=not args.real, engine=args.engine)
 
     print("\n[done] All requested applications processed.")
 

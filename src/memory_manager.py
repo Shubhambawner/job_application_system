@@ -27,9 +27,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
+from .config import config
+
 logger = logging.getLogger(__name__)
 
-MEMORY_DIR = Path(__file__).resolve().parent.parent / "memory"
+MEMORY_DIR = config.memory_dir
 PORTALS_DIR = MEMORY_DIR / "portals"
 COMPANIES_DIR = MEMORY_DIR / "companies"
 

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Dict, Any, Optional
 
 from launch_browser import is_port_open, launch_browser
+from .config import config
 from .agent_runner import AgentRunner
 from .portal_detector import detect_portal
 from .profile_loader import load_candidate_profile
@@ -18,7 +19,7 @@ class ApplicationTaskQueue:
     """Manages asynchronous background processing for autonomous job application tasks."""
 
     def __init__(self, workspace_dir: Optional[Path] = None):
-        self.workspace_dir = workspace_dir or Path(__file__).resolve().parent.parent
+        self.workspace_dir = Path(workspace_dir).resolve() if workspace_dir else config.base_dir
         self.db = SupabaseJobDatabase()
         self.runner = AgentRunner(workspace_dir=self.workspace_dir)
         self._queue: queue.Queue = queue.Queue()

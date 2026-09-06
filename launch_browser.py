@@ -8,7 +8,9 @@ import urllib.request
 from pathlib import Path
 from typing import Dict, Any, Optional
 
-BASE_DIR = Path(__file__).resolve().parent
+from src.config import config
+
+BASE_DIR = config.base_dir
 
 DEFAULT_CHROME_PATHS = [
     Path(os.environ.get("PROGRAMFILES", "C:\\Program Files")) / "Google" / "Chrome" / "Application" / "chrome.exe",
@@ -19,14 +21,14 @@ DEFAULT_CHROME_PATHS = [
 
 BROWSER_ROLES: Dict[str, Dict[str, Any]] = {
     "app": {
-        "port": 9222,
-        "profile_dir": ".browser_profile_app",
+        "port": config.app_cdp_port,
+        "profile_dir": str(config.app_browser_profile),
         "description": "Job Application Agent (Headful / Visible)",
         "default_headless": False
     },
     "search": {
-        "port": 9223,
-        "profile_dir": ".browser_profile_search",
+        "port": config.search_cdp_port,
+        "profile_dir": str(config.search_browser_profile),
         "description": "Web Search & Scraping Agent (Headless or Headful)",
         "default_headless": True
     }

@@ -3,11 +3,12 @@ import shutil
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Union
 
+from .config import config
 from .s3_store import S3Store
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_ARTIFACTS_DIR = Path(__file__).resolve().parent.parent / "artifacts"
+DEFAULT_ARTIFACTS_DIR = config.artifacts_dir
 
 
 class LayeredFileStore:
@@ -16,8 +17,8 @@ class LayeredFileStore:
     and Cloudflare R2 S3-compatible cloud storage (for persistent remote access).
     """
 
-    def __init__(self, base_dir: Path = DEFAULT_ARTIFACTS_DIR):
-        self.base_dir = base_dir
+    def __init__(self, base_dir: Optional[Path] = None):
+        self.base_dir = base_dir or config.artifacts_dir
         self.base_dir.mkdir(parents=True, exist_ok=True)
         try:
             self.s3 = S3Store()
@@ -109,7 +110,7 @@ class LayeredFileStore:
                 return self.store_file(task_id, "resume.pdf", local_src)
 
         # Fallback to standard profile resume
-        fallback_path = Path(__file__).resolve().parent.parent / "static" / "resume.pdf"
+        fallback_path = config.default_resume_path
         if fallback_path.exists():
             return self.store_file(task_id, "resume.pdf", fallback_path)
 
