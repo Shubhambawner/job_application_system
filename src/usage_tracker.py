@@ -65,6 +65,7 @@ class UsageTracker:
         duration_seconds: float,
         usage: Dict[str, Any],
         model: str = "unknown",
+        engine: str = "unknown",
         mode: str = "test",
         summary: str = "",
         screenshot_path: Optional[str] = None
@@ -77,6 +78,7 @@ class UsageTracker:
             "portal_family": portal_family,
             "mode": mode,
             "status": status,
+            "engine": engine,
             "duration_seconds": round(duration_seconds, 2),
             "usage": telemetry,
             "summary": summary,

@@ -1,56 +1,68 @@
+import json
+import re
 import threading
 from pathlib import Path
 from urllib.parse import urlparse
 from typing import List, Optional, Dict
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Model Tier Definitions
+# Model + Engine Registry
+# Every model id is really a (engine, cli_model[, effort]) triple. The mapping,
+# fallback cascade, and default picks all live in config/models.json so new
+# models/engines can be added or reordered without touching this file.
 # ─────────────────────────────────────────────────────────────────────────────
+MODELS_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "models.json"
 
-# Tier: CHEAP  — try first for known portals; burns Group-2 quota (OSS models)
-# Characteristics: lower cost, slightly lower accuracy, good with a rich playbook
-OSS_CHEAP_MODEL = "gpt-oss-120b-medium"
 
-# Tier: RELIABLE  — primary for unknown portals; falls back from OSS; Group-1 quota
-# Characteristics: excellent accuracy, handles complex nested UIs, zero thinking tokens
-RELIABLE_MODEL = "gemini-3.6-flash-low"
+def _load_models_config() -> Dict:
+    with open(MODELS_CONFIG_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
 
-# Full Group-1 Gemini low-cost family (ordered cheapest → most capable)
-GROUP_1_GEMINI_LOW: List[str] = [
-    "gemini-3.6-flash-low",
-    "gemini-3.7-flash-low",
-    "gemini-3.8-flash-low"
-]
 
-# Full Group-2 OSS family
-GROUP_2_OSS_LOW: List[str] = [
-    "gpt-oss-120b-medium"
-]
+_config = _load_models_config()
+MODEL_REGISTRY: Dict[str, Dict[str, str]] = _config["models"]
+MODEL_CASCADE: List[str] = _config["cascade"]
+OSS_CHEAP_MODEL: str = _config["recommended"]["known_portal"]
+RELIABLE_MODEL: str = _config["recommended"]["unknown_portal"]
 
-# High-reasoning models — used only when portal is truly unknown / generic
-HIGH_REASONING_MODELS: List[str] = [
-    "gemini-3.8-flash-high",
-    "gemini-3.7-flash-high",
-    "gemini-3.1-pro-low"
-]
+# Back-compat aliases some callers may still import
+CLAUDE_HAIKU_LOW = "claude-haiku-low"
+CLAUDE_HAIKU_HIGH = "claude-haiku-high"
+HIGH_REASONING_MODELS: List[str] = MODEL_CASCADE[MODEL_CASCADE.index("gemini-3.8-flash-high"):]
+LOW_COST_MODELS: List[str] = [m for m in MODEL_CASCADE if m not in HIGH_REASONING_MODELS]
 
-# For backwards-compat reference
-LOW_COST_MODELS: List[str] = GROUP_2_OSS_LOW + GROUP_1_GEMINI_LOW
+
+def get_model_config(model: str) -> Optional[Dict[str, str]]:
+    """Returns the {engine, cli_model, [effort]} registry entry for a model id, or None."""
+    return MODEL_REGISTRY.get(model)
+
+
+def is_claude_model(model: str) -> bool:
+    """True if `model` is routed through the `claude` CLI rather than `agy`."""
+    cfg = MODEL_REGISTRY.get(model)
+    return bool(cfg) and cfg["engine"] == "claude"
+
+
+def get_claude_cli_config(model: str) -> Optional[Dict[str, str]]:
+    """Returns {cli_model, effort} for a claude-engine model id, or None (incl. for agy models)."""
+    cfg = MODEL_REGISTRY.get(model)
+    if cfg and cfg["engine"] == "claude":
+        return cfg
+    return None
 
 
 class RollingModelDispatcher:
     """
     Tracks per-model success/failure stats.
     The rolling round-robin dispatch logic was removed — routing is now
-    deterministic (OSS first for known, RELIABLE for unknown).
+    deterministic (cheap tier first for known portals, reliable tier for unknown).
     Kept for backward compatibility and stats recording.
     """
 
     def __init__(self):
         self._lock = threading.Lock()
         self._model_stats: Dict[str, Dict[str, int]] = {
-            RELIABLE_MODEL: {"success": 0, "fail": 0},
-            OSS_CHEAP_MODEL: {"success": 0, "fail": 0},
+            model_id: {"success": 0, "fail": 0} for model_id in MODEL_REGISTRY
         }
 
     def record_result(self, model: str, success: bool):
@@ -73,31 +85,105 @@ class RollingModelDispatcher:
 dispatcher = RollingModelDispatcher()
 
 
-def detect_portal(url: str) -> str:
-    """Classify a job application URL into a known portal family or 'generic'."""
-    parsed = urlparse(url)
-    domain = parsed.netloc.lower()
+KNOWN_ATS_DOMAINS: Dict[str, str] = {
+    "myworkdayjobs.com": "workday",
+    "workday.com": "workday",
+    "ashbyhq.com": "ashby",
+    "greenhouse.io": "greenhouse",
+    "lever.co": "lever",
+    "rippling.com": "rippling",
+    "taleo.net": "taleo",
+    "smartrecruiters.com": "smartrecruiters",
+    "zappyhire.com": "zappyhire",
+    "icims.com": "icims",
+    "bamboohr.com": "bamboohr",
+    "jobvite.com": "jobvite",
+    "workable.com": "workable",
+    "gr8people.com": "gr8people",
+    "brassring.com": "brassring",
+    "eightfold.ai": "eightfold",
+    "phenom.com": "phenom",
+    "phenompeople.com": "phenom",
+    "successfactors.com": "successfactors",
+    "successfactors.eu": "successfactors",
+    "recruitee.com": "recruitee",
+    "pinpointhq.com": "pinpoint",
+    "breezy.hr": "breezy",
+    "personio.com": "personio",
+    "personio.de": "personio",
+}
 
-    if "myworkdayjobs.com" in domain or "workday.com" in domain:
-        return "workday"
-    elif "ashbyhq.com" in domain:
-        return "ashby"
-    elif "greenhouse.io" in domain:
-        return "greenhouse"
-    elif "lever.co" in domain:
-        return "lever"
-    elif "rippling.com" in domain:
-        return "rippling"
-    elif "taleo.net" in domain:
-        return "taleo"
-    elif "smartrecruiters.com" in domain:
-        return "smartrecruiters"
-    elif "zappyhire.com" in domain:
-        return "zappyhire"
-    elif "icims.com" in domain:
-        return "icims"
+KNOWN_SUBDOMAIN_PREFIXES = {
+    "careers", "jobs", "career", "apply", "talent", "recruiting",
+    "app", "www", "corp", "boards", "portal", "work", "job"
+}
+
+KNOWN_TLDS = {
+    "com", "org", "net", "io", "co", "ai", "jobs", "dev", "in",
+    "uk", "us", "de", "ca", "fr", "tech", "app", "global", "info", "biz"
+}
+
+TWO_PART_TLDS = {
+    "co.uk", "com.au", "co.in", "com.br", "co.za", "com.sg", "org.uk", "co.jp"
+}
+
+
+def extract_company_from_domain(domain: str) -> str:
+    """
+    Extracts a clean company name from an unrecognized careers URL domain.
+    Example:
+        'careers.teradata.com' -> 'teradata'
+        'jobs.netflix.com'    -> 'netflix'
+        'stripe.com'          -> 'stripe'
+    """
+    domain = domain.lower().split(":")[0].strip()
+    if domain in ["localhost", "127.0.0.1"] or re.match(r"^\d+\.\d+\.\d+\.\d+$", domain):
+        return ""
+
+    # Check and strip 2-part TLDs (e.g. .co.uk)
+    for tld in TWO_PART_TLDS:
+        if domain.endswith("." + tld):
+            domain = domain[:-len("." + tld)]
+            break
     else:
-        return "generic"
+        parts = domain.split(".")
+        if len(parts) > 1 and parts[-1] in KNOWN_TLDS:
+            domain = ".".join(parts[:-1])
+
+    parts = [p for p in domain.split(".") if p]
+    # Filter out known generic subdomains from the start
+    while parts and parts[0] in KNOWN_SUBDOMAIN_PREFIXES:
+        parts.pop(0)
+
+    if parts:
+        company = parts[0]
+        cleaned = re.sub(r"[^a-z0-9_]", "_", company).strip("_")
+        if cleaned and not cleaned.isdigit():
+            return cleaned
+    return ""
+
+
+def detect_portal(url: str) -> str:
+    """
+    Classify a job application URL into a recognized ATS portal family
+    (e.g. 'workday', 'greenhouse', 'ashby') or an isolated company-specific
+    portal family 'custom_<company_name>' (e.g. 'custom_teradata') if unrecognized.
+    Falls back to 'generic' only if the domain cannot be parsed.
+    """
+    parsed = urlparse(url)
+    domain = parsed.netloc.lower().split(":")[0].strip()
+
+    # 1. Check recognized multi-tenant ATS platforms
+    for ats_domain, ats_family in KNOWN_ATS_DOMAINS.items():
+        if ats_domain in domain:
+            return ats_family
+
+    # 2. If unrecognised, isolate as custom_<company_name>
+    company = extract_company_from_domain(domain)
+    if company:
+        return f"custom_{company}"
+
+    return "generic"
 
 
 MEMORY_PORTALS_DIR = Path(__file__).resolve().parent.parent / "memory" / "portals"
@@ -108,24 +194,22 @@ def get_recommended_model(url: str, portal_family: str = None) -> str:
     Deterministic Knowledge-Based Model Routing:
 
     Known portals (playbook exists):
-        → OSS_CHEAP_MODEL first (cheaper, uses Group-2 quota)
-          If that fails → cascade via get_fallback_model() → RELIABLE_MODEL
+        → cheap tier first (config/models.json: recommended.known_portal)
+          If that fails → cascade via get_fallback_model()
 
     Unknown / generic portals (no playbook):
-        → RELIABLE_MODEL directly (skips OSS; OSS without a playbook tends to fail)
+        → reliable tier directly (config/models.json: recommended.unknown_portal)
 
-    This implements the agreed-upon hierarchy:
-        gpt-oss-120b-medium (cheap, try first for known)
-            ↓ on failure
-        gemini-3.6-flash-low (reliable, primary for unknown)
-            ↓ on failure
-        gemini-3.8-flash-high (high reasoning, last resort)
+    See config/models.json for the full cascade order.
     """
     portal = portal_family or detect_portal(url)
-    playbook = MEMORY_PORTALS_DIR / f"{portal}.md"
+    has_playbook = (
+        (MEMORY_PORTALS_DIR / f"{portal}.md").exists()
+        or (MEMORY_PORTALS_DIR / portal / "playbook.md").exists()
+    )
 
-    if playbook.exists() and portal != "generic":
-        # Known portal with documented playbook → try cheap OSS first
+    if has_playbook and portal != "generic":
+        # Known portal with documented playbook → try cheap tier first
         return OSS_CHEAP_MODEL
     else:
         # Unknown / generic portal → go straight to reliable model
@@ -133,24 +217,10 @@ def get_recommended_model(url: str, portal_family: str = None) -> str:
 
 
 def get_fallback_model(current_model: str) -> Optional[str]:
-    """
-    Cascade chain on failure:
-      gpt-oss-120b-medium  →  gemini-3.6-flash-low  →  gemini-3.8-flash-low  →  gemini-3.8-flash-high
-    """
-    cascade = {
-        "gpt-oss-120b-medium": "gemini-3.6-flash-low",
-        "gemini-3.6-flash-low": "gemini-3.8-flash-low",
-        "gemini-3.7-flash-low": "gemini-3.8-flash-low",
-        "gemini-3.8-flash-low": "gemini-3.8-flash-high",
-    }
-    if current_model in cascade:
-        return cascade[current_model]
-    if current_model in HIGH_REASONING_MODELS:
-        idx = HIGH_REASONING_MODELS.index(current_model)
-        if idx + 1 < len(HIGH_REASONING_MODELS):
-            return HIGH_REASONING_MODELS[idx + 1]
+    """Returns the next model id in the config/models.json cascade, or None if exhausted."""
+    if current_model not in MODEL_CASCADE:
+        return None
+    idx = MODEL_CASCADE.index(current_model)
+    if idx + 1 < len(MODEL_CASCADE):
+        return MODEL_CASCADE[idx + 1]
     return None
-
-
-
-

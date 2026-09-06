@@ -88,6 +88,23 @@ def _resolve_task_model(r: Dict[str, Any]) -> str:
     return model
 
 
+def _resolve_task_engine(r: Dict[str, Any], resolved_model: Optional[str] = None) -> str:
+    engine = r.get("engine")
+    if not engine:
+        snap = r.get("profile_snapshot")
+        if isinstance(snap, str):
+            try:
+                snap = json.loads(snap)
+            except Exception:
+                snap = {}
+        if isinstance(snap, dict):
+            engine = snap.get("_engine")
+    if not engine:
+        model = resolved_model or r.get("model") or ""
+        engine = "claude" if model.startswith("claude") else "agy"
+    return engine
+
+
 @app.get("/api/tasks")
 def get_tasks(
     page: int = Query(default=1, ge=1, description="Page number"),
@@ -104,6 +121,7 @@ def get_tasks(
     for row in rows:
         r = dict(row)
         r["model"] = _resolve_task_model(r)
+        r["engine"] = _resolve_task_engine(r, r["model"])
         enriched_rows.append(r)
 
     return {
@@ -146,6 +164,7 @@ def get_task_detail(task_id: str):
     if active and active.get("task_id") == task_id:
         task["active_running"] = True
     task["model"] = _resolve_task_model(task)
+    task["engine"] = _resolve_task_engine(task, task["model"])
     return task
 
 
@@ -170,14 +189,9 @@ class ProfileUpdateRequest(BaseModel):
 
 @app.get("/api/profile")
 def get_profile():
-    """Returns candidate profile entries and flattened key-values from the DB."""
-    entries = db.get_profile()
-    flat = db.get_profile_flat()
-    # Ensure resume path is included
-    from src.profile_loader import DEFAULT_STATIC_DIR
-    local_resume = DEFAULT_STATIC_DIR / "resume.pdf"
-    if local_resume.exists():
-        flat["resume_file_path"] = str(local_resume.resolve())
+    """Returns candidate profile entries and flattened key-values from Supabase."""
+    entries = get_raw_profile_json().get("entries", [])
+    flat = load_candidate_profile()
     return {
         "entries": entries,
         "flat": flat,
@@ -188,36 +202,29 @@ def get_profile():
 @app.put("/api/profile")
 @app.post("/api/profile")
 def update_profile(req: ProfileUpdateRequest):
-    """Updates candidate profile in the DB (+ file snapshot)."""
+    """Updates candidate profile in Supabase (primary source of truth)."""
     if req.entries is not None:
-        saved = db.save_profile(req.entries)
-        # Also sync snapshot to file
-        save_candidate_profile(req.entries)
+        saved = save_candidate_profile(req.entries)
     elif req.flat is not None:
         # Merge flat dict into existing entries
-        entries = db.get_profile()
-        entry_map = {e["label"]: e for e in entries}
+        entries = get_raw_profile_json().get("entries", [])
+        entry_map = {e["label"]: e for e in entries if "label" in e}
         for k, v in req.flat.items():
             if k in entry_map:
                 entry_map[k]["value"] = v
             else:
                 entries.append({"label": k, "value": v, "description": "Candidate profile field"})
-        saved = db.save_profile(entries)
-        save_candidate_profile(entries)
+        saved = save_candidate_profile(entries)
     else:
         raise HTTPException(status_code=400, detail="Must provide 'entries' or 'flat' profile data.")
 
+    updated_entries = get_raw_profile_json().get("entries", [])
     return {
         "status": "SAVED",
-        "total_fields": len(db.get_profile()),
-        "profile": db.get_profile()
+        "total_fields": len(updated_entries),
+        "profile": updated_entries
     }
 
-
-@app.get("/api/memory/{portal}")
-def get_portal_memory(portal: str):
-    content = mem_mgr.get_playbook(portal)
-    return {"portal": portal, "content": content}
 
 
 @app.post("/api/apply")
@@ -244,6 +251,37 @@ def trigger_apply(req: ApplyRequest):
     }
 
 
+# ── Memory System API ─────────────────────────────────────────────────────────
+
+@app.get("/api/memory/portals")
+def list_memory_portals():
+    """Lists all portals that have memory (playbook or episodes) in the Reflexion memory system."""
+    try:
+        return {"portals": mem_mgr.list_portals()}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/memory/portals/{portal}")
+def get_portal_memory(portal: str):
+    """Returns the active procedural playbook and recent episodes for a portal."""
+    try:
+        details = mem_mgr.get_portal_details(portal)
+        return details
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/memory/distill/{portal}")
+def trigger_distillation(portal: str):
+    """Manually triggers autonomous LLM distillation for a portal. Returns updated playbook."""
+    result = mem_mgr.distill(portal.lower())
+    if result:
+        return {"status": "DISTILLED", "portal": portal.lower(), "content_length": len(result)}
+    return {"status": "FAILED", "portal": portal.lower(), "detail": "Distillation returned no output or no episodes exist."}
+
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
     html_file = BASE_DIR / "static" / "dashboard.html"
@@ -267,3 +305,4 @@ if __name__ == "__main__":
     print("  MCP SSE:   http://127.0.0.1:8000/sse")
     print("=" * 60 + "\n")
     uvicorn.run(app, host="127.0.0.1", port=8000)
+

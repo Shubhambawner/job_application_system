@@ -43,6 +43,10 @@ class ApplicationTaskQueue:
         if resume_url:
             profile["resume_url"] = resume_url
 
+        engine = "claude" if (model and model.startswith("claude")) else "agy"
+        profile["_model"] = model
+        profile["_engine"] = engine
+
         # Write initial QUEUED state to Supabase tasks table
         self.db.create_task(
             task_id=task_id,
@@ -51,7 +55,9 @@ class ApplicationTaskQueue:
             mode=normalized_mode,
             status="QUEUED",
             profile_snapshot=profile,
-            resume_url=resume_url
+            resume_url=resume_url,
+            model=model,
+            engine=engine
         )
 
         # Enqueue into Supabase task_queue table for pull-based workers

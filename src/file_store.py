@@ -50,14 +50,21 @@ class LayeredFileStore:
     ) -> Path:
         """Stores a file locally and mirrors it to Cloudflare R2 cloud storage."""
         dest_path = self.get_artifact_path(task_id, filename_or_relpath, category=category)
-        if isinstance(source_path_or_bytes, (str, Path)):
-            src = Path(source_path_or_bytes)
+        if isinstance(source_path_or_bytes, bytes):
+            dest_path.write_bytes(source_path_or_bytes)
+        elif isinstance(source_path_or_bytes, Path):
+            src = source_path_or_bytes
             if src.exists() and src.resolve() != dest_path.resolve():
                 shutil.copy2(src, dest_path)
-        elif isinstance(source_path_or_bytes, bytes):
-            dest_path.write_bytes(source_path_or_bytes)
         elif isinstance(source_path_or_bytes, str):
-            dest_path.write_text(source_path_or_bytes, encoding="utf-8")
+            # A string is either a filesystem path or inline text content - a
+            # multi-line string can't be a path, so only treat single-line,
+            # existing paths as a path; everything else is written as text.
+            src = Path(source_path_or_bytes)
+            if "\n" not in source_path_or_bytes and src.exists() and src.resolve() != dest_path.resolve():
+                shutil.copy2(src, dest_path)
+            else:
+                dest_path.write_text(source_path_or_bytes, encoding="utf-8")
 
         # Sync to Cloudflare R2 S3 in background/sync
         if sync_to_s3 and self.s3 and dest_path.exists():

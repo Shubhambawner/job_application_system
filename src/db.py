@@ -41,11 +41,16 @@ class JobDatabase:
                     cost_usd REAL DEFAULT 0,
                     summary TEXT DEFAULT '',
                     profile_snapshot TEXT DEFAULT '{}',
-                    model TEXT DEFAULT ''
+                    model TEXT DEFAULT '',
+                    engine TEXT DEFAULT ''
                 )
             """)
             try:
                 cursor.execute("ALTER TABLE tasks ADD COLUMN model TEXT DEFAULT ''")
+            except Exception:
+                pass
+            try:
+                cursor.execute("ALTER TABLE tasks ADD COLUMN engine TEXT DEFAULT ''")
             except Exception:
                 pass
 
@@ -97,18 +102,28 @@ class JobDatabase:
         mode: str = "test",
         status: str = "QUEUED",
         profile_snapshot: Optional[Dict[str, Any]] = None,
-        model: Optional[str] = None
+        model: Optional[str] = None,
+        engine: Optional[str] = None
     ) -> None:
         now = datetime.now(timezone.utc).isoformat()
         snap = profile_snapshot or {}
         model_name = model or snap.get("_model") or ""
+        engine_name = engine or snap.get("_engine") or ""
         with self._get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute(
                 """
-                INSERT OR REPLACE INTO tasks 
-                (id, timestamp, job_url, portal_family, mode, status, profile_snapshot, model)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO tasks
+                (id, timestamp, job_url, portal_family, mode, status, profile_snapshot, model, engine)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    job_url = excluded.job_url,
+                    portal_family = excluded.portal_family,
+                    mode = excluded.mode,
+                    status = excluded.status,
+                    profile_snapshot = excluded.profile_snapshot,
+                    model = excluded.model,
+                    engine = excluded.engine
                 """,
                 (
                     task_id,
@@ -118,7 +133,8 @@ class JobDatabase:
                     mode,
                     status,
                     json.dumps(snap),
-                    model_name
+                    model_name,
+                    engine_name
                 )
             )
             conn.commit()
@@ -131,56 +147,40 @@ class JobDatabase:
         usage: Optional[Dict[str, Any]] = None,
         cost_usd: float = 0,
         summary: str = "",
-        model: Optional[str] = None
+        model: Optional[str] = None,
+        engine: Optional[str] = None
     ) -> None:
         usage = usage or {}
+        set_cols = [
+            "status = ?", "duration_seconds = ?", "input_tokens = ?", "output_tokens = ?",
+            "thinking_tokens = ?", "cache_read_tokens = ?", "total_tokens = ?",
+            "cost_usd = ?", "summary = ?"
+        ]
+        params: List[Any] = [
+            status,
+            round(duration_seconds, 2),
+            usage.get("input_tokens", 0),
+            usage.get("output_tokens", 0),
+            usage.get("thinking_tokens", 0),
+            usage.get("cache_read_tokens", 0),
+            usage.get("total_tokens", 0),
+            cost_usd,
+            summary
+        ]
+        if model:
+            set_cols.append("model = ?")
+            params.append(model)
+        if engine:
+            set_cols.append("engine = ?")
+            params.append(engine)
+        params.append(task_id)
+
         with self._get_connection() as conn:
             cursor = conn.cursor()
-            if model:
-                cursor.execute(
-                    """
-                    UPDATE tasks
-                    SET status = ?, duration_seconds = ?, input_tokens = ?, output_tokens = ?,
-                        thinking_tokens = ?, cache_read_tokens = ?, total_tokens = ?,
-                        cost_usd = ?, summary = ?, model = ?
-                    WHERE id = ?
-                    """,
-                    (
-                        status,
-                        round(duration_seconds, 2),
-                        usage.get("input_tokens", 0),
-                        usage.get("output_tokens", 0),
-                        usage.get("thinking_tokens", 0),
-                        usage.get("cache_read_tokens", 0),
-                        usage.get("total_tokens", 0),
-                        cost_usd,
-                        summary,
-                        model,
-                        task_id
-                    )
-                )
-            else:
-                cursor.execute(
-                    """
-                    UPDATE tasks
-                    SET status = ?, duration_seconds = ?, input_tokens = ?, output_tokens = ?,
-                        thinking_tokens = ?, cache_read_tokens = ?, total_tokens = ?,
-                        cost_usd = ?, summary = ?
-                    WHERE id = ?
-                    """,
-                    (
-                        status,
-                        round(duration_seconds, 2),
-                        usage.get("input_tokens", 0),
-                        usage.get("output_tokens", 0),
-                        usage.get("thinking_tokens", 0),
-                        usage.get("cache_read_tokens", 0),
-                        usage.get("total_tokens", 0),
-                        cost_usd,
-                        summary,
-                        task_id
-                    )
-                )
+            cursor.execute(
+                f"UPDATE tasks SET {', '.join(set_cols)} WHERE id = ?",
+                params
+            )
             conn.commit()
 
     def update_task_status(self, task_id: str, status: str) -> None:
@@ -228,7 +228,7 @@ class JobDatabase:
         offset = max(0, (page - 1) * page_size)
         with self._get_connection() as conn:
             cursor = conn.cursor()
-            cols = "id, timestamp, job_url, portal_family, mode, status, duration_seconds, total_tokens, cost_usd, model"
+            cols = "id, timestamp, job_url, portal_family, mode, status, duration_seconds, total_tokens, cost_usd, model, engine"
             if status:
                 cursor.execute("SELECT COUNT(*) FROM tasks WHERE status = ?", (status,))
                 total = cursor.fetchone()[0]

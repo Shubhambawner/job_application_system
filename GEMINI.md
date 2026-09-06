@@ -11,7 +11,7 @@ All Playwright tools are pre-declared. NEVER call `list_dir`, `view_file`, or se
 - `call_mcp_tool(ServerName="playwright", ToolName="browser_fill_form", Arguments={"fields": [{"name": "<FIELD_LABEL>", "target": "<SELECTOR_OR_REF>", "type": "textbox", "value": "<TEXT>"}]})`
 - `call_mcp_tool(ServerName="playwright", ToolName="browser_select_option", Arguments={"target": "<SELECTOR_OR_REF>", "values": ["<VALUE>"]})`
 - `call_mcp_tool(ServerName="playwright", ToolName="browser_file_upload", Arguments={"paths": ["<ABSOLUTE_FILE_PATH>"]})`
-- `call_mcp_tool(ServerName="playwright", ToolName="browser_take_screenshot", Arguments={"path": "<ABSOLUTE_PATH_TO_PNG>", "fullPage": true})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_take_screenshot", Arguments={"filename": "<ABSOLUTE_PATH_TO_PNG>", "fullPage": true})`
 - `call_mcp_tool(ServerName="playwright", ToolName="browser_resize", Arguments={"width": 1280, "height": 900})`
 - `call_mcp_tool(ServerName="playwright", ToolName="browser_tabs", Arguments={"action": "list"|"new"|"close"|"select", "index": <INT>})`
 

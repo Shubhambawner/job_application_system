@@ -341,6 +341,7 @@
           <span id="modalModeBadge" class="text-xs px-2.5 py-1 rounded-full font-medium bg-slate-800 text-slate-300">TEST MODE</span>
           <span id="modalPortalBadge" class="text-xs px-2.5 py-1 rounded-full font-medium bg-sky-950 text-sky-400 border border-sky-800/40">PORTAL</span>
           <span id="modalModelBadge" class="text-xs px-2.5 py-1 rounded-full font-medium font-mono bg-indigo-950 text-indigo-300 border border-indigo-800/40">MODEL</span>
+          <span id="modalEngineBadge" class="text-xs px-2.5 py-1 rounded-full font-medium font-mono bg-slate-800 text-slate-300 border border-slate-700">ENGINE</span>
         </div>
         <button onclick="closeModal()" class="text-slate-400 hover:text-white transition p-1">
           <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -519,6 +520,36 @@
       }, 3500);
     }
 
+    // Model + Engine badge helpers (engine = which CLI ran it: agy or claude)
+    function inferEngine(task) {
+      if (task.engine) return task.engine.toLowerCase();
+      return (task.model || '').startsWith('claude') ? 'claude' : 'agy';
+    }
+
+    function getEngineChip(engine) {
+      if (engine === 'claude') {
+        return `<span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-orange-950 text-orange-300 border border-orange-800/50">CLAUDE</span>`;
+      }
+      return `<span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-violet-950 text-violet-300 border border-violet-800/50">AGY</span>`;
+    }
+
+    function getModelBadge(modelName, engine) {
+      if (engine === 'claude') {
+        const effort = modelName.endsWith('-high') ? 'high' : modelName.endsWith('-low') ? 'low' : '';
+        return `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-orange-950 text-orange-300 border border-orange-800/50">claude haiku${effort ? ' · ' + effort : ''}</span>`;
+      }
+      if (modelName.includes('oss')) {
+        return `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-indigo-950 text-indigo-300 border border-indigo-800/50">gpt-oss-120b</span>`;
+      } else if (modelName.includes('3.6')) {
+        return `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-sky-950 text-sky-300 border border-sky-800/50">gemini-3.6-flash</span>`;
+      } else if (modelName.includes('3.7-flash-low')) {
+        return `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-teal-950 text-teal-300 border border-teal-800/50">gemini-3.7-flash</span>`;
+      } else if (modelName.includes('high') || modelName.includes('pro')) {
+        return `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-950 text-amber-300 border border-amber-800/50">${modelName}</span>`;
+      }
+      return `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-slate-800 text-slate-300 border border-slate-700">${modelName}</span>`;
+    }
+
     // Tasks Fetching & Rendering
     async function fetchTasks() {
       try {
@@ -602,16 +633,9 @@
         const modeBadge = isReal ? '<span class="text-[10px] px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800/40">REAL</span>' : '<span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400">TEST</span>';
         
         const modelName = task.model || 'gemini-3.6-flash-low';
-        let modelBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-slate-800 text-slate-300 border border-slate-700">${modelName}</span>`;
-        if (modelName.includes('oss')) {
-          modelBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-indigo-950 text-indigo-300 border border-indigo-800/50">gpt-oss-120b</span>`;
-        } else if (modelName.includes('3.6')) {
-          modelBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-sky-950 text-sky-300 border border-sky-800/50">gemini-3.6-flash</span>`;
-        } else if (modelName.includes('3.7-flash-low')) {
-          modelBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-teal-950 text-teal-300 border border-teal-800/50">gemini-3.7-flash</span>`;
-        } else if (modelName.includes('high') || modelName.includes('pro')) {
-          modelBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-950 text-amber-300 border border-amber-800/50">${modelName}</span>`;
-        }
+        const engineName = inferEngine(task);
+        const modelBadge = getModelBadge(modelName, engineName);
+        const engineChip = getEngineChip(engineName);
 
         const tokens = (task.total_tokens) ? task.total_tokens.toLocaleString() : '-';
         const tokenSub = (task.total_tokens) ? `<div class="text-[10px] text-slate-500 font-mono mt-0.5">in: ${(task.input_tokens || 0).toLocaleString()} | out: ${(task.output_tokens || 0).toLocaleString()}</div>` : '';
@@ -636,7 +660,7 @@
               ${task.duration_seconds || 0}s
             </td>
             <td class="px-6 py-4 whitespace-nowrap">
-              <div>${modelBadge}</div>
+              <div class="flex items-center gap-1.5">${engineChip}${modelBadge}</div>
               <div class="text-xs text-sky-400 font-mono font-medium mt-1">${tokens} tok</div>
               ${tokenSub}
             </td>
@@ -708,8 +732,15 @@
         document.getElementById('modalPortalBadge').innerText = (task.portal_family || 'GENERIC').toUpperCase();
         
         const modalModelName = task.model || 'gemini-3.6-flash-low';
+        const modalEngineName = inferEngine(task);
         document.getElementById('modalModelBadge').innerText = modalModelName;
         document.getElementById('modalModel').innerText = modalModelName;
+
+        const modalEngineBadgeEl = document.getElementById('modalEngineBadge');
+        modalEngineBadgeEl.innerText = modalEngineName.toUpperCase();
+        modalEngineBadgeEl.className = modalEngineName === 'claude'
+          ? 'text-xs px-2.5 py-1 rounded-full font-medium font-mono bg-orange-950 text-orange-300 border border-orange-800/40'
+          : 'text-xs px-2.5 py-1 rounded-full font-medium font-mono bg-violet-950 text-violet-300 border border-violet-800/40';
 
         document.getElementById('modalJobUrl').href = task.job_url;
         document.getElementById('modalJobUrlText').innerText = task.job_url;

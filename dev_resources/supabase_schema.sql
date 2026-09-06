@@ -1,8 +1,10 @@
 -- ==============================================================================
--- Supabase Schema Migration for Autonomous Job Application System
+-- Supabase Schema for Autonomous Job Application System
 -- ==============================================================================
--- Run this script in the Supabase SQL Editor:
--- Project: https://pxvpyxgqfqucisffomzg.supabase.co
+-- Matches db_schema.png:
+--   1. tasks (with model, engine, profile_snapshot jsonb)
+--   2. task_artifacts (with S3/R2 keys and URLs)
+--   3. task_queue (pull-based distributed worker queue)
 -- ==============================================================================
 
 -- 1. Tasks Table
@@ -23,6 +25,8 @@ CREATE TABLE IF NOT EXISTS public.tasks (
     summary TEXT DEFAULT '',
     profile_snapshot JSONB DEFAULT '{}'::jsonb,
     resume_url TEXT DEFAULT '',
+    model TEXT DEFAULT '',
+    engine TEXT DEFAULT '',
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -65,7 +69,7 @@ CREATE INDEX IF NOT EXISTS idx_artifacts_task_id ON public.task_artifacts(task_i
 CREATE INDEX IF NOT EXISTS idx_queue_poll ON public.task_queue(status, priority DESC, created_at ASC)
     WHERE status = 'QUEUED';
 
--- 5. Row Level Security (RLS) policies for publishable / anon client
+-- 5. Row Level Security (RLS) policies
 ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.task_artifacts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.task_queue ENABLE ROW LEVEL SECURITY;
@@ -78,3 +82,5 @@ CREATE POLICY "Allow anon all on task_artifacts" ON public.task_artifacts
 
 CREATE POLICY "Allow anon all on task_queue" ON public.task_queue
     FOR ALL TO anon USING (true) WITH CHECK (true);
+
+
