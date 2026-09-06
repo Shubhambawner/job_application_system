@@ -257,7 +257,7 @@
               <span class="text-xs font-normal text-emerald-400 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30">Single Source of Truth</span>
             </h2>
             <p class="text-xs text-slate-400 mt-1">
-              Synchronized directly with <code class="text-sky-400 font-mono">static/profile.json</code>. The agent uses these exact facts to answer ATS application questions.
+              Synchronized directly with Supabase <code class="text-sky-400 font-mono">master_profile</code>. The agent uses these exact facts to answer ATS application questions.
             </p>
           </div>
 
@@ -314,7 +314,7 @@
         <!-- Raw JSON Editor View (Hidden by default) -->
         <div id="profileRawContainer" class="hidden mt-6 space-y-3">
           <div class="flex items-center justify-between text-xs text-slate-400">
-            <span>Direct JSON Editor for <code class="text-sky-400 font-mono">static/profile.json</code></span>
+            <span>Direct JSON Editor for Supabase <code class="text-sky-400 font-mono">master_profile</code></span>
             <span id="jsonValidationMsg" class="text-emerald-400 font-medium">Valid JSON</span>
           </div>
           <textarea

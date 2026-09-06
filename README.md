@@ -1,30 +1,36 @@
 # Autonomous Job Application System
 
-An autonomous job application engine powered by **Google Antigravity (`agy`)**, **Playwright with Chrome DevTools Protocol (CDP)**, and an **Open-Text Memory Layer**.
+An autonomous job application engine powered by **Google Antigravity (`agy`)** and **Claude Code CLI (`claude`)**, **Playwright with Chrome DevTools Protocol (CDP)**, **Supabase**, and an **Open-Text Memory Layer**.
 
 ---
 
 ## Key Features
 
-1. **Autonomous Discovery & Filling**:
+1. **Dual Execution Engine**:
+   - Supports both Google Antigravity (`agy`) and Claude Code CLI (`claude`) as first-class orchestrators.
+2. **100% Supabase-Native Architecture**:
+   - Zero local SQLite or JSON profile files.
+   - Master profile (`master_profile`) and rich candidate ground truth dossier (`master_dossier`) are stored directly in Supabase.
+   - Audit trail, run logs, and application tasks are tracked centrally in real time.
+3. **Autonomous Discovery & Filling**:
    - The agent inspects live rendered pages using Playwright's native ARIA snapshots and accessibility tree.
    - Accurately fills form fields, dropdowns, and file uploads without fragile pre-recorded selector scripts.
-2. **Schema-Referencing Open-Text Memory (`memory/portals/`)**:
+4. **Autonomous Visual Recording & Tab Safety**:
+   - Automatically records high-resolution visual progress snapshots throughout test runs into `artifacts/<task_id>/`.
+   - Protects browser health by ensuring at least 1 persistent tab remains open on CDP port 9222.
+5. **Schema-Referencing Open-Text Memory (`memory/portals/`)**:
    - Playbooks store **keys, not values** (`profile["email"]`, `profile["first_name"]`, etc.).
-   - At the end of every run, newly discovered form quirks, dynamic behaviors, and navigation steps are automatically persisted into Markdown memory notes to minimize friction on future applications.
-3. **CDP Stealth Architecture**:
+   - Newly discovered form quirks, dynamic behaviors, and navigation steps are persisted into Markdown memory notes to minimize friction on future applications.
+6. **CDP Stealth Architecture**:
    - Attaches directly to a live Chromium/Chrome browser over CDP on port 9222.
    - Inherits genuine browser fingerprints and bypasses Cloudflare/Datadome bot protections.
-   - Supports both **headed** (visible review window) and **headless** (`--headless=new`) execution.
-4. **Credentials & OTP Handling**:
+7. **Credentials & OTP Handling**:
    - Tracks created accounts, usernames, and passwords in `credentials/portal_accounts.json`.
    - Utilizes a reusable Master Password Token for portal accounts.
-   - Communicates with the Gmail MCP endpoint to fetch recent emails and automatically extract verification codes/OTPs.
-5. **Detailed Auditing & Cost Tracking**:
-   - Tracks prompt tokens, cache read tokens, thinking tokens, output tokens, run duration, and estimated cost in USD in `logs/audit_trail.json`.
-   - Displays real-time statistics via `python apply.py --stats`.
-6. **Safety First**:
-   - Strictly halts on the final review page before clicking "Submit Application".
+   - Inspects full raw email bodies via Gmail reader to autonomously handle OTPs, activation URLs, and redirects.
+8. **Real-Time Web Dashboard**:
+   - Modern management UI running on FastAPI at `http://localhost:8000`.
+   - Direct form and JSON editor for candidate profile facts synchronized directly with Supabase.
 
 ---
 
@@ -33,28 +39,29 @@ An autonomous job application engine powered by **Google Antigravity (`agy`)**, 
 ### 1. Launch the Browser (Port 9222)
 ```bash
 # Visible window (recommended for development & visual review):
-python launch_browser.py
+python launch_browser.py --role app
 
-# Or headless mode:
-python launch_browser.py --headless
+# Or discovery role:
+python launch_browser.py --role search
 ```
 
-### 2. Run Applications
-
+### 2. Start the Web Dashboard
 ```bash
-# Apply to a single job posting:
-python apply.py --url "https://jobs.ashbyhq.com/company/job-id/application"
-
-# Process multiple links from dev_resources/test_inputs:
-python apply.py --test-inputs
-
-# Use a custom dynamic profile JSON:
-python apply.py --url "https://..." --profile "path/to/custom_profile.json"
+python server.py
+# Open http://localhost:8000
 ```
 
-### 3. View Audit Trail & Token Stats
+### 3. Run Applications via CLI
+
 ```bash
-python apply.py --stats
+# Apply to a single job posting using Claude:
+python -m src.agent_runner --url "https://careers.teradata.com/jobs/..." --engine claude
+
+# Apply using Antigravity (Gemini):
+python -m src.agent_runner --url "https://careers.teradata.com/jobs/..." --engine agy
+
+# CLI batch runner:
+python apply.py --url "https://..."
 ```
 
 ---
@@ -63,29 +70,28 @@ python apply.py --stats
 
 ```text
 D:\job_application_system\
-├── apply.py                     # Main CLI application runner
-├── launch_browser.py            # Chrome/Edge CDP launcher (Port 9222)
-├── GEMINI.md                    # Project-level agent context and instructions
-├── .gemini/
-│   └── settings.json            # Project-scoped MCP server configurations
+├── apply.py                     # CLI batch application runner
+├── server.py                    # FastAPI server & real-time REST API
+├── launch_browser.py            # Chrome CDP launcher (Port 9222 / 9223)
+├── AGENTS.md                    # Project agent instructions & CDP constraints
+├── GEMINI.md                    # Antigravity agent configuration
 ├── static/
-│   ├── profile.json             # Base candidate profile facts
-│   ├── profile-extended.json    # Additional screening Q&A facts
-│   └── resume.pdf               # Resume file for ATS uploads
+│   ├── dashboard.html           # Real-time web control center
+│   └── resume.pdf               # Candidate resume for ATS uploads
 ├── memory/
-│   ├── portals/                 # Open-text Markdown playbooks (Workday, Ashby, etc.)
+│   ├── portals/                 # Open-text Markdown playbooks (Workday, Ashby, custom_*, etc.)
 │   └── companies/               # Company-specific nuances
 ├── credentials/
 │   └── portal_accounts.json     # Portal login credentials & master password token
-├── logs/
-│   └── audit_trail.json         # Audit logs, token metrics, and cost history
+├── artifacts/                   # Run-specific verification screenshots and visual records
 └── src/
-    ├── agent_runner.py          # Antigravity CLI orchestrator
+    ├── agent_runner.py          # Dual-engine orchestrator (agy + claude)
+    ├── supabase_db.py           # Supabase client, task manager, and audit store
+    ├── profile_loader.py        # Supabase-backed master profile normalizer
+    ├── narrative_copilot.py     # Grounded first-person answer generator from master_dossier
     ├── credential_manager.py    # Credential and master password token management
     ├── email_service.py         # Full raw email retriever (zero-auth, redirect-safe)
     ├── memory_manager.py        # Open-text memory loader and updater
-    ├── otp_service.py           # Backward-compatible email & OTP helper
-    ├── portal_detector.py       # ATS family URL classifier
-    ├── profile_loader.py        # Candidate profile normalizer
+    ├── portal_detector.py       # ATS family and custom company portal classifier
     └── usage_tracker.py         # Token metrics and USD cost calculator
 ```

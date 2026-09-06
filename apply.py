@@ -81,7 +81,7 @@ def main():
         if profile_path.exists():
             profile_data = load_candidate_profile(base_profile_path=profile_path)
         else:
-            print(f"[warning] Specified profile {args.profile} not found, using default static/profile.json")
+            print(f"[warning] Specified profile {args.profile} not found, using Supabase master profile")
 
     for idx, url in enumerate(urls_to_process, 1):
         print(f"\n>>> [{idx}/{len(urls_to_process)}] Processing target:")

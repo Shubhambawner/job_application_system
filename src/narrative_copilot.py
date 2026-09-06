@@ -6,15 +6,19 @@ from typing import Dict, Any, Optional
 logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DOSSIER_PATH = BASE_DIR / "data" / "candidate_dossier.json"
+
+from .profile_loader import _get_client
 
 
 def load_dossier() -> Dict[str, Any]:
-    if DOSSIER_PATH.exists():
-        try:
-            return json.loads(DOSSIER_PATH.read_text(encoding="utf-8"))
-        except Exception as e:
-            logger.error("Failed to load candidate dossier: %s", e)
+    """Loads candidate ground truth dossier directly from Supabase."""
+    try:
+        client = _get_client()
+        res = client.table("tasks").select("profile_snapshot").eq("id", "master_dossier").limit(1).execute()
+        if res.data and res.data[0].get("profile_snapshot"):
+            return res.data[0]["profile_snapshot"]
+    except Exception as e:
+        logger.error("Failed to load candidate dossier from Supabase: %s", e)
     return {}
 
 
@@ -27,7 +31,7 @@ def generate_narrative_answer(
     """
     Generates a tailored, grounded first-person response to subjective job application questions
     (e.g., 'Tell us about a project', 'Why join us', 'Describe an impact').
-    References candidate ground truth from data/candidate_dossier.json.
+    References candidate ground truth from master_dossier in Supabase.
     """
     dossier = load_dossier()
     q_lower = question.lower()
