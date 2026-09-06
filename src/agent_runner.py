@@ -100,6 +100,103 @@ class AgentRunner:
         except Exception as e:
             logger.debug("Clear browser session skipped: %s", e)
 
+    def _extract_and_save_interaction_turns(self, task_id: str, transcript_text: str, engine: str) -> None:
+        """
+        Parses turn-by-turn interactions from raw transcript and saves a structured interaction_turns.json artifact.
+        Records what the input was to each turn, what tools were called, and what outputs were returned.
+        """
+        turns = []
+        try:
+            lines = [l.strip() for l in transcript_text.splitlines() if l.strip()]
+            if engine == "claude":
+                turn_idx = 1
+                for line in lines:
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+                    mtype = obj.get("type")
+                    if mtype == "assistant":
+                        msg = obj.get("message", {})
+                        content = msg.get("content", [])
+                        texts = []
+                        tools = []
+                        for b in content:
+                            if isinstance(b, dict):
+                                if b.get("type") == "text":
+                                    texts.append(b.get("text", ""))
+                                elif b.get("type") == "tool_use":
+                                    tools.append({"tool": b.get("name"), "args": b.get("input")})
+                        if tools or texts:
+                            turns.append({
+                                "turn": turn_idx,
+                                "type": "assistant_action",
+                                "thought_or_text": "\n".join(texts).strip(),
+                                "tool_calls": tools,
+                                "timestamp": obj.get("timestamp")
+                            })
+                            turn_idx += 1
+                    elif mtype == "user":
+                        msg = obj.get("message", {})
+                        content = msg.get("content", [])
+                        results = []
+                        for b in content:
+                            if isinstance(b, dict) and b.get("type") == "tool_result":
+                                results.append({
+                                    "tool_use_id": b.get("tool_use_id"),
+                                    "output": str(b.get("content", ""))[:1000],
+                                    "is_error": b.get("is_error", False)
+                                })
+                        if results:
+                            turns.append({
+                                "turn": turn_idx,
+                                "type": "tool_results",
+                                "results": results,
+                                "timestamp": obj.get("timestamp")
+                            })
+                            turn_idx += 1
+                    elif mtype == "result":
+                        turns.append({
+                            "turn": turn_idx,
+                            "type": "final_submission",
+                            "summary": obj.get("result", ""),
+                            "duration_ms": obj.get("duration_ms"),
+                            "num_turns": obj.get("num_turns"),
+                            "total_cost_usd": obj.get("total_cost_usd")
+                        })
+            else:
+                # agy
+                for line in lines:
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+                    stype = obj.get("type")
+                    step_idx = obj.get("step_index")
+                    tool_calls = obj.get("tool_calls", [])
+                    content = obj.get("content", "")
+                    if stype in ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC"):
+                        turns.append({
+                            "step_index": step_idx,
+                            "type": stype,
+                            "source": obj.get("source"),
+                            "tool_calls": tool_calls,
+                            "content_preview": str(content)[:1000] if content else ""
+                        })
+
+            if turns:
+                turns_json = json.dumps(turns, indent=2)
+                dest = self.file_store.store_file(task_id, "interaction_turns.json", turns_json)
+                self.db.add_task_artifact(
+                    task_id=task_id,
+                    artifact_type="interaction_turns",
+                    file_name="interaction_turns.json",
+                    relative_path=f"artifacts/{task_id}/interaction_turns.json"
+                )
+                logger.info("Saved %d turn interaction log for task %s", len(turns), task_id)
+        except Exception as e:
+            logger.warning("Failed to extract interaction turns for %s: %s", task_id, e)
+
     def construct_agent_prompt(
         self,
         job_url: str,
@@ -359,14 +456,23 @@ company_observations:
                     engine=current_engine
                 )
 
+                # Persist full input prompt artifact for complete auditability
+                self.file_store.store_file(task_id, "prompt_input.md", prompt)
+                self.db.add_task_artifact(
+                    task_id=task_id,
+                    artifact_type="prompt_input",
+                    file_name="prompt_input.md",
+                    relative_path=f"artifacts/{task_id}/prompt_input.md"
+                )
+
                 if claude_cfg:
                     cmd = [
                         "claude", "-p",
                         "--model", claude_cfg["cli_model"],
                         "--effort", claude_cfg["effort"],
-                        "--output-format", "json",
-                        "--dangerously-skip-permissions",
-                        "--no-session-persistence"
+                        "--output-format", "stream-json",
+                        "--verbose",
+                        "--dangerously-skip-permissions"
                     ]
                     if self.claude_mcp_config_path.exists():
                         cmd += ["--mcp-config", str(self.claude_mcp_config_path), "--strict-mcp-config"]
@@ -433,20 +539,44 @@ company_observations:
                 s3_url=trace_s3_url
             )
 
-            # Try to find and save conversation transcript
-            agy_transcript = None
-            try:
-                agent_data = json.loads(stdout) if stdout else {}
-            except json.JSONDecodeError:
-                agent_data = {"response": stdout, "result": stdout, "usage": {}}
-
+            # Parse agent response, persist raw transcript, and extract turn-by-turn interactions
+            agent_data = {}
             if current_engine == "claude":
-                session_id = agent_data.get("session_id")
-                if session_id:
-                    matches = list((Path.home() / ".claude" / "projects").glob(f"*/{session_id}.jsonl"))
-                    if matches:
-                        agy_transcript = matches[0]
+                # For stream-json, stdout is newline-delimited stream of JSON turns
+                if stdout:
+                    dest_tr = self.file_store.store_file(task_id, "transcript.jsonl", stdout)
+                    self.db.add_task_artifact(
+                        task_id=task_id,
+                        artifact_type="raw_transcript",
+                        file_name="transcript.jsonl",
+                        relative_path=f"artifacts/{task_id}/transcript.jsonl"
+                    )
+                    # Extract structured turn-by-turn interaction
+                    self._extract_and_save_interaction_turns(task_id, stdout, "claude")
+
+                # The last JSON line with type: "result" holds final usage, summary, and status
+                lines = [l.strip() for l in stdout.splitlines() if l.strip()]
+                for l in reversed(lines):
+                    try:
+                        parsed = json.loads(l)
+                        if isinstance(parsed, dict) and (parsed.get("type") == "result" or "result" in parsed):
+                            agent_data = parsed
+                            break
+                    except Exception:
+                        continue
+                if not agent_data and stdout:
+                    try:
+                        agent_data = json.loads(stdout)
+                    except Exception:
+                        agent_data = {"response": stdout, "result": stdout, "usage": {}}
             else:
+                # agy engine
+                try:
+                    agent_data = json.loads(stdout) if stdout else {}
+                except json.JSONDecodeError:
+                    agent_data = {"response": stdout, "result": stdout, "usage": {}}
+
+                agy_transcript = None
                 conv_id = agent_data.get("conversation_id")
                 if conv_id:
                     candidate = Path.home() / ".gemini" / "antigravity-cli" / "brain" / conv_id / ".system_generated" / "logs" / "transcript.jsonl"
@@ -463,25 +593,30 @@ company_observations:
                             if latest.stat().st_mtime >= start_time - 10:
                                 agy_transcript = latest
 
-            if agy_transcript and agy_transcript.exists():
-                dest_tr = self.file_store.store_file(task_id, "transcript.jsonl", agy_transcript)
-                tr_s3_key, tr_s3_url = "", ""
-                if self.file_store.s3:
-                    try:
-                        res = self.file_store.s3.upload_file(task_id, "transcript.jsonl", dest_tr)
-                        tr_s3_key = res.get("s3_key", "")
-                        tr_s3_url = res.get("s3_url", "")
-                    except Exception as s3_err:
-                        logger.warning("Transcript S3 upload error: %s", s3_err)
+                if agy_transcript and agy_transcript.exists():
+                    dest_tr = self.file_store.store_file(task_id, "transcript.jsonl", agy_transcript)
+                    tr_s3_key, tr_s3_url = "", ""
+                    if self.file_store.s3:
+                        try:
+                            res = self.file_store.s3.upload_file(task_id, "transcript.jsonl", dest_tr)
+                            tr_s3_key = res.get("s3_key", "")
+                            tr_s3_url = res.get("s3_url", "")
+                        except Exception as s3_err:
+                            logger.warning("Transcript S3 upload error: %s", s3_err)
 
-                self.db.add_task_artifact(
-                    task_id=task_id,
-                    artifact_type="raw_transcript",
-                    file_name="transcript.jsonl",
-                    relative_path=f"artifacts/{task_id}/transcript.jsonl",
-                    s3_key=tr_s3_key,
-                    s3_url=tr_s3_url
-                )
+                    self.db.add_task_artifact(
+                        task_id=task_id,
+                        artifact_type="raw_transcript",
+                        file_name="transcript.jsonl",
+                        relative_path=f"artifacts/{task_id}/transcript.jsonl",
+                        s3_key=tr_s3_key,
+                        s3_url=tr_s3_url
+                    )
+                    # Extract structured turn-by-turn interaction
+                    try:
+                        self._extract_and_save_interaction_turns(task_id, agy_transcript.read_text(encoding="utf-8"), "agy")
+                    except Exception as te:
+                        logger.warning("Failed to parse AGY interaction turns: %s", te)
 
             if proc.returncode != 0:
                 logger.error("%s exited with code %d: %s", current_engine, proc.returncode, stderr)
