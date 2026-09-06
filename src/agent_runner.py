@@ -187,11 +187,21 @@ class AgentRunner:
             if turns:
                 turns_json = json.dumps(turns, indent=2)
                 dest = self.file_store.store_file(task_id, "interaction_turns.json", turns_json)
+                s3_key, s3_url = "", ""
+                if self.file_store.s3:
+                    try:
+                        res = self.file_store.s3.upload_file(task_id, "interaction_turns.json", dest)
+                        s3_key = res.get("s3_key", "")
+                        s3_url = res.get("s3_url", "")
+                    except Exception as s3_err:
+                        logger.warning("Upload interaction_turns to S3 error: %s", s3_err)
                 self.db.add_task_artifact(
                     task_id=task_id,
                     artifact_type="interaction_turns",
                     file_name="interaction_turns.json",
-                    relative_path=f"artifacts/{task_id}/interaction_turns.json"
+                    relative_path=f"artifacts/{task_id}/interaction_turns.json",
+                    s3_key=s3_key,
+                    s3_url=s3_url
                 )
                 logger.info("Saved %d turn interaction log for task %s", len(turns), task_id)
         except Exception as e:
@@ -457,12 +467,22 @@ company_observations:
                 )
 
                 # Persist full input prompt artifact for complete auditability
-                self.file_store.store_file(task_id, "prompt_input.md", prompt)
+                dest_prompt = self.file_store.store_file(task_id, "prompt_input.md", prompt)
+                prompt_s3_key, prompt_s3_url = "", ""
+                if self.file_store.s3:
+                    try:
+                        res = self.file_store.s3.upload_file(task_id, "prompt_input.md", dest_prompt)
+                        prompt_s3_key = res.get("s3_key", "")
+                        prompt_s3_url = res.get("s3_url", "")
+                    except Exception as s3_err:
+                        logger.warning("Upload prompt_input to S3 error: %s", s3_err)
                 self.db.add_task_artifact(
                     task_id=task_id,
                     artifact_type="prompt_input",
                     file_name="prompt_input.md",
-                    relative_path=f"artifacts/{task_id}/prompt_input.md"
+                    relative_path=f"artifacts/{task_id}/prompt_input.md",
+                    s3_key=prompt_s3_key,
+                    s3_url=prompt_s3_url
                 )
 
                 if claude_cfg:

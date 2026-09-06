@@ -174,8 +174,15 @@ def get_task_detail(task_id: str):
 
 @app.get("/api/tasks/{task_id}/artifacts/{filename:path}")
 def get_task_artifact_file(task_id: str, filename: str):
-    """Serves a specific layered artifact file belonging to a task."""
+    """Serves a specific layered artifact file belonging to a task, downloading from R2 if not present locally."""
     file_path = file_store.get_artifact_path(task_id, filename)
+    if not file_path.exists() or not file_path.is_file():
+        if file_store.s3:
+            try:
+                s3_key = f"{file_store.s3.prefix}/{task_id}/{filename}"
+                file_store.s3.download_file(s3_key, file_path)
+            except Exception as e:
+                logger.debug("Could not fetch artifact from R2: %s", e)
     if not file_path.exists() or not file_path.is_file():
         raise HTTPException(status_code=404, detail="Artifact file not found.")
     return FileResponse(str(file_path))

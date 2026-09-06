@@ -144,14 +144,26 @@ class SupabaseJobDatabase:
             logger.error("Supabase add_task_artifact error: %s", e)
 
     def get_task_detail(self, task_id: str) -> Optional[Dict[str, Any]]:
-        """Retrieves full details and artifacts for a task from Supabase."""
+        """Retrieves full details and artifacts for a task from Supabase, ensuring fresh active S3 URLs."""
         try:
             res = self.client.table("tasks").select("*").eq("id", task_id).limit(1).execute()
             if not res.data:
                 return None
             task = res.data[0]
             art_res = self.client.table("task_artifacts").select("*").eq("task_id", task_id).execute()
-            task["artifacts"] = art_res.data or []
+            artifacts = art_res.data or []
+            try:
+                from .s3_store import S3Store
+                s3 = S3Store()
+                for art in artifacts:
+                    s3_key = art.get("s3_key")
+                    if s3_key:
+                        fresh_url = s3.get_presigned_url(s3_key)
+                        if fresh_url:
+                            art["s3_url"] = fresh_url
+            except Exception as s3_err:
+                logger.debug("On-demand S3 URL refresh notice: %s", s3_err)
+            task["artifacts"] = artifacts
             return task
         except Exception as e:
             logger.error("Supabase get_task_detail error for %s: %s", task_id, e)

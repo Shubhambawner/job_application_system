@@ -104,6 +104,18 @@ class S3Store:
             "content_type": content_type
         }
 
+    def get_presigned_url(self, key: str, expires_in: int = 604800) -> str:
+        """Generates a fresh presigned URL on demand for any permanent S3 key."""
+        try:
+            return self.s3_client.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": self.bucket_name, "Key": key},
+                ExpiresIn=expires_in
+            )
+        except Exception as e:
+            logger.warning("Failed to generate presigned URL for key '%s': %s", key, e)
+            return ""
+
     def download_file(self, source_url_or_key: str, local_destination: Union[str, Path]) -> Path:
         """
         Downloads a file from Cloudflare R2 (key or URL) or any HTTP(S) URL to local disk.
