@@ -1,9 +1,9 @@
-# Workday Portal Playbook
+# Workday Portal Playbook (Universal ATS Engine)
 
 ## Overview
 Workday is a multi-step wizard Applicant Tracking System (ATS). It typically requires account creation or login, followed by sequential sections: Contact Information, Experience & Education, Application Questions, Voluntary Disclosures, and Review.
 
-## Authentication & Account Creation
+## Authentication & Account Creation (Engine Level)
 - If an "Apply" button is present, click "Apply Manually" to avoid unpredictable resume-autofill corruption.
 - If prompted to Sign In or Create Account:
   - Check credentials registry for existing credentials on this domain.
@@ -33,43 +33,16 @@ Workday is a multi-step wizard Applicant Tracking System (ATS). It typically req
 - Postal Code -> `profile["postal_code"]`
 - Country -> `profile["country"]`
 
-## UI Interaction Nuances
-- **Custom Search Comboboxes**: Dropdown fields for Country, State, and Source are often search inputs. Click the input, type the exact text (e.g. "India"), wait 500ms for the result list to appear, then click or press Enter on the matched option.
-- **Resume Upload**: Located in the Experience section under "Quick Apply" or "Resume / CV". The upload button or dropzone accepts PDF: use `profile["resume_file_path"]`.
-- **Navigation Buttons**:
-  - To advance: Click the "Save and Continue" button (usually at the bottom right).
-  - Do NOT click "Save for Later".
-- **Application Questions**:
-  - Work Authorization: "Are you legally authorized to work in..." -> Answer based on `profile["work_authorization"]`.
-  - Visa Sponsorship: "Will you now or in the future require sponsorship?" -> `profile["require_sponsorship"]` ("No").
-  - Notice Period: -> `profile["notice_period"]` ("2 months" or "60 days").
-  - Earliest Start Date: -> `profile["earliest_start_date"]`.
-  - Expected Salary: -> `profile["desired_salary"]`.
+## UI Interaction Nuances (Universal Workday Mechanics)
+- **Workday Honeypot Field**: The login form now embeds an invisible anti-automation honeypot input labeled `"Enter website. This input is for robots only, do not enter if you're human."`. Explicitly avoid populating inputs matching this pattern.
+- **Custom Search Comboboxes**: Dropdown fields for Country, State, and Source are search inputs. Click the input, type the text (e.g. "India"), wait 500ms for the result list to appear, then click or press Enter on the matched option.
+- **Hierarchical Sources**: When selecting source dropdowns (e.g. "How Did You Hear"), typing `"LinkedIn"` filters to `"LinkedIn Job Board"` or `"Contacted by Recruiter"`.
+- **Notice Period Bracket Ranges**: Workday questionnaires typically format notice periods as discrete day brackets: `Less than 30 days`, `30 to 59 days`, `60 to 89 days`, or `90 or more days`. Map candidate months (e.g. 2 months) to the corresponding day bracket (`60 to 89 days`).
+- **Date Inputs (Spinbuttons)**: Workday experience dates use composite `spinbutton` controls for Month and Year instead of standard textboxes. Populate using targeted ref typing or dispatching change DOM events.
+- **Checkbox State Toggling**: On Terms & Conditions checkboxes (`Yes, I acknowledge that I have read...`), clicking the parent `<label>` element reliably toggles `[checked]`, whereas targeting the inner checkbox directly may only focus the control.
+- **Resume Upload Dropzone**: The upload dropzone accepts PDF: use `profile["resume_file_path"]`.
+- **Navigation Buttons**: Advance by clicking "Save and Continue". Do NOT click "Save for Later".
 
 ## Safety Protocol
-- On the final **"Review"** step: **STOP**. Do NOT click the "Submit" button.
-- Take a screenshot of the review screen and confirm completion readiness.
-
-
-### Discovered Nuances & Tips
-- **Workday Honeypot Field**: The login form now embeds an invisible anti-automation honeypot input labeled `"Enter website. This input is for robots only, do not enter if you're human."`. Any automated filler must explicitly avoid populating inputs matching this pattern.
-- **Account Activation URL Pattern**: When Workday states *"Verify your account before you sign in or request a verification email"*, clicking *"Resend Account Verification"* generates an instant activation link containing `/activate/<token>?redirect=...`. Navigating directly to this URL activates the profile and seamlessly preserves the target application wizard redirect.
-- **Workday Date Inputs (Spinbuttons)**: Workday experience dates use composite `spinbutton` controls for Month and Year instead of native date pickers or standard textboxes. These elements can be reliably populated using targeted ref typing (`browser_type` on Month and Year) or by setting values and dispatching `input` + `change` DOM events.
-- **Indian State Diacritics**: Workday's standard state dropdown for India lists Karnataka with an accent macron (`Karnātaka`), which will fail exact ASCII text matching if not normalized or selected via ref/option indexing.
-- **Human Bot-Filter Question**: Credit Acceptance incorporates an anti-bot screening question within the Application Questions step (*"We like to keep things human here. To help us filter out bots, please tell us: What is two plus two?"* with option choices `2`, `1972`, `6`, `4`, `18`). Future runs targeting this portal family should automatically map basic arithmetic challenge questions to their evaluated numeric values.
-- **Workday File Upload Modal State**: In Playwright MCP, clicking the Workday "Select files" button triggers a modal file chooser event. Calling `browser_file_upload` while this modal is active immediately dispatches the file payload without needing OS dialog workarounds.
-
-
-### Discovered Nuances & Tips
-1. **Mandatory Candidate Photo Verification**:
-   - S&P Global's Workday instance requires an identity verification headshot (`Photo Upload*`) on Step 4 (Application Questions 2 of 2) for virtual interview identity matching.
-   - The file input must be uploaded from within the MCP allowed filesystem root (e.g. `D:\job_application_system\...`). Storing candidate assets inside the project's task artifacts path ensures clean dispatch through the Playwright MCP `browser_file_upload` tool without security root boundary exceptions.
-
-2. **Workday Checkbox State Toggling**:
-   - On the Terms and Conditions agreement checkbox (`Yes, I acknowledge that I have read and understand the policy.*`), clicking the parent `<label>` element reliably toggles the underlying input to `[checked]`, whereas targeting the inner checkbox directly may only focus the control.
-
-3. **Notice Period Formatting**:
-   - Workday questionnaire options for notice periods use bracketed ranges: `Less than 30 days`, `30 to 59 days`, `60 to 89 days`, and `90 or more days`. A candidate profile fact specifying `"notice_period": "2 months"` maps directly to the `60 to 89 days` bracket.
-
-4. **Multi-level Hierarchical Sources**:
-   - When selecting `"how_did_you_hear"` via search dropdown, typing `"LinkedIn"` filters the dropdown to `LinkedIn Job Board` and `Contacted by Recruiter - LinkedIn`, whereas entering high-level generic strings like `"Company Website"` can return no direct matches if mapped beneath subcategories.
+- On the final **"Review"** step in Test Mode: **STOP**. Do NOT click the "Submit" button. Take a screenshot of the review screen and confirm completion readiness.
+- In Real Mode: Proceed to submit only when explicitly commanded.

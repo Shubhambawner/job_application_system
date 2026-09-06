@@ -21,25 +21,33 @@ class MemoryManager:
 
     def get_playbook(self, portal_family: str, company: Optional[str] = None) -> str:
         """
-        Retrieves the open-text markdown memory for a portal family,
-        and appends any company-specific quirks if found.
+        Retrieves the open-text markdown memory for a portal family (platform engine mechanics),
+        and appends any tenant/company-specific quirks if found.
         """
         playbook_text = ""
 
-        # Check company-specific notes first
-        if company:
-            company_file = self.companies_dir / f"{company.lower()}.md"
-            if company_file.exists():
-                playbook_text += company_file.read_text(encoding="utf-8") + "\n\n"
-
-        # Check portal family playbook
+        # 1. Base Platform Family Playbook (Universal ATS Engine Rules)
         portal_file = self.portals_dir / f"{portal_family.lower()}.md"
         if portal_file.exists():
-            playbook_text += portal_file.read_text(encoding="utf-8")
+            playbook_text += portal_file.read_text(encoding="utf-8") + "\n\n"
         else:
             generic_file = self.portals_dir / "generic.md"
             if generic_file.exists():
-                playbook_text += generic_file.read_text(encoding="utf-8")
+                playbook_text += generic_file.read_text(encoding="utf-8") + "\n\n"
+
+        # 2. Company / Tenant Specific Notes (Separated from platform engine)
+        if company:
+            clean_company = company.lower().strip()
+            candidates = [
+                self.companies_dir / f"{clean_company}.md",
+                self.companies_dir / f"{clean_company.split('.')[0]}.md"
+            ]
+            for c_file in candidates:
+                if c_file.exists():
+                    tenant_text = c_file.read_text(encoding="utf-8").strip()
+                    if tenant_text:
+                        playbook_text += f"### Company Tenant Notes ({clean_company}):\n{tenant_text}\n\n"
+                        break
 
         return playbook_text.strip()
 

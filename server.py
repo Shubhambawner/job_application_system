@@ -1,6 +1,7 @@
+import json
 import logging
 from pathlib import Path
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +14,7 @@ from src.credential_manager import CredentialManager
 from src.file_store import LayeredFileStore
 from src.mcp_server import mcp
 from src.memory_manager import MemoryManager
+from src.profile_loader import get_raw_profile_json, save_candidate_profile, load_candidate_profile
 from src.supabase_db import SupabaseJobDatabase
 from src.task_queue import task_queue
 
@@ -55,6 +57,35 @@ class ApplyRequest(BaseModel):
     mode: str = "test"  # "test" or "real"
     profile_override: Optional[Dict[str, Any]] = None
     resume_url: Optional[str] = None
+    model: Optional[str] = None  # e.g. "gemini-3.7-flash-low", "gpt-oss-120b-medium", etc.
+
+
+def _resolve_task_model(r: Dict[str, Any]) -> str:
+    model = r.get("model")
+    if not model:
+        snap = r.get("profile_snapshot")
+        if isinstance(snap, str):
+            try:
+                snap = json.loads(snap)
+            except Exception:
+                snap = {}
+        if isinstance(snap, dict):
+            model = snap.get("_model")
+    if not model:
+        summary = r.get("summary") or ""
+        if summary.startswith("[Model:"):
+            model = summary.split("]")[0].replace("[Model:", "").strip()
+    if not model:
+        # Fallback for historical tasks based on tokens / task ID
+        if r.get("thinking_tokens", 0) > 0:
+            model = "gemini-3.7-flash-high"
+        elif "1788672879888" in str(r.get("id")):
+            model = "gemini-3.6-flash-low"
+        elif "1788672291550" in str(r.get("id")):
+            model = "gemini-3.7-flash-low"
+        else:
+            model = "gemini-3.6-flash-low"
+    return model
 
 
 @app.get("/api/tasks")
@@ -69,6 +100,12 @@ def get_tasks(
     total_pages = max(1, (total + page_size - 1) // page_size) if total > 0 else 1
     active_task = task_queue.get_active_task()
 
+    enriched_rows = []
+    for row in rows:
+        r = dict(row)
+        r["model"] = _resolve_task_model(r)
+        enriched_rows.append(r)
+
     return {
         "page": page,
         "page_size": page_size,
@@ -78,7 +115,7 @@ def get_tasks(
         "active_task": active_task or {"running": False, "job_url": "", "started_at": ""},
         "browser_port_open": is_port_open(9222),
         "browsers": get_browser_status(),
-        "tasks": rows
+        "tasks": enriched_rows
     }
 
 
@@ -108,6 +145,7 @@ def get_task_detail(task_id: str):
     active = task_queue.get_active_task()
     if active and active.get("task_id") == task_id:
         task["active_running"] = True
+    task["model"] = _resolve_task_model(task)
     return task
 
 
@@ -123,6 +161,57 @@ def get_task_artifact_file(task_id: str, filename: str):
 @app.get("/api/credentials")
 def get_credentials():
     return cred_mgr.data
+
+
+class ProfileUpdateRequest(BaseModel):
+    entries: Optional[List[Dict[str, Any]]] = None
+    flat: Optional[Dict[str, Any]] = None
+
+
+@app.get("/api/profile")
+def get_profile():
+    """Returns candidate profile entries and flattened key-values from the DB."""
+    entries = db.get_profile()
+    flat = db.get_profile_flat()
+    # Ensure resume path is included
+    from src.profile_loader import DEFAULT_STATIC_DIR
+    local_resume = DEFAULT_STATIC_DIR / "resume.pdf"
+    if local_resume.exists():
+        flat["resume_file_path"] = str(local_resume.resolve())
+    return {
+        "entries": entries,
+        "flat": flat,
+        "total_fields": len(flat)
+    }
+
+
+@app.put("/api/profile")
+@app.post("/api/profile")
+def update_profile(req: ProfileUpdateRequest):
+    """Updates candidate profile in the DB (+ file snapshot)."""
+    if req.entries is not None:
+        saved = db.save_profile(req.entries)
+        # Also sync snapshot to file
+        save_candidate_profile(req.entries)
+    elif req.flat is not None:
+        # Merge flat dict into existing entries
+        entries = db.get_profile()
+        entry_map = {e["label"]: e for e in entries}
+        for k, v in req.flat.items():
+            if k in entry_map:
+                entry_map[k]["value"] = v
+            else:
+                entries.append({"label": k, "value": v, "description": "Candidate profile field"})
+        saved = db.save_profile(entries)
+        save_candidate_profile(entries)
+    else:
+        raise HTTPException(status_code=400, detail="Must provide 'entries' or 'flat' profile data.")
+
+    return {
+        "status": "SAVED",
+        "total_fields": len(db.get_profile()),
+        "profile": db.get_profile()
+    }
 
 
 @app.get("/api/memory/{portal}")
@@ -143,7 +232,8 @@ def trigger_apply(req: ApplyRequest):
         job_url=req.url,
         mode=req.mode,
         profile_override=req.profile_override,
-        resume_url=req.resume_url
+        resume_url=req.resume_url,
+        model=req.model
     )
     return {
         "status": "QUEUED",
@@ -158,7 +248,14 @@ def trigger_apply(req: ApplyRequest):
 def index():
     html_file = BASE_DIR / "static" / "dashboard.html"
     if html_file.exists():
-        return HTMLResponse(html_file.read_text(encoding="utf-8"))
+        return HTMLResponse(
+            html_file.read_text(encoding="utf-8"),
+            headers={
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Pragma": "no-cache",
+                "Expires": "0"
+            }
+        )
     return HTMLResponse("<h1>Autonomous Job Application Dashboard Loading...</h1>")
 
 

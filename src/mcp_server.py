@@ -112,6 +112,32 @@ def get_queue_status() -> Dict[str, Any]:
     return db.get_queue_metrics()
 
 
+@mcp.tool(
+    name="draft_narrative_response",
+    description="Generates tailored, high-impact, STAR-formatted narrative answers for subjective application questions (e.g. 'tell about project', 'why leave/join', 'challenging technical problem'). Uses deep candidate project dossier."
+)
+def draft_narrative_response(
+    question: str,
+    company: str = "",
+    role: str = "",
+    max_words: Optional[int] = None
+) -> Dict[str, Any]:
+    from .narrative_copilot import generate_narrative_answer
+    answer = generate_narrative_answer(
+        question=question,
+        company=company,
+        role=role,
+        max_words=max_words
+    )
+    return {
+        "question": question,
+        "company": company,
+        "role": role,
+        "answer": answer,
+        "word_count": len(answer.split())
+    }
+
+
 # --- MCP RESOURCES ---
 
 @mcp.resource("queue://status", mime_type="application/json")

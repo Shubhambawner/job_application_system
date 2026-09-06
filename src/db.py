@@ -40,9 +40,14 @@ class JobDatabase:
                     total_tokens INTEGER DEFAULT 0,
                     cost_usd REAL DEFAULT 0,
                     summary TEXT DEFAULT '',
-                    profile_snapshot TEXT DEFAULT '{}'
+                    profile_snapshot TEXT DEFAULT '{}',
+                    model TEXT DEFAULT ''
                 )
             """)
+            try:
+                cursor.execute("ALTER TABLE tasks ADD COLUMN model TEXT DEFAULT ''")
+            except Exception:
+                pass
 
             # Layered task artifacts table
             cursor.execute("""
@@ -68,6 +73,16 @@ class JobDatabase:
                 )
             """)
 
+            # Candidate profile table — single source of truth for all profile fields
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS candidate_profile (
+                    key TEXT PRIMARY KEY,
+                    value TEXT DEFAULT '',
+                    description TEXT DEFAULT '',
+                    updated_at TEXT NOT NULL
+                )
+            """)
+
             # Indexes for fast pagination and lookup
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_timestamp ON tasks(timestamp DESC)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status)")
@@ -81,16 +96,19 @@ class JobDatabase:
         portal_family: str,
         mode: str = "test",
         status: str = "QUEUED",
-        profile_snapshot: Optional[Dict[str, Any]] = None
+        profile_snapshot: Optional[Dict[str, Any]] = None,
+        model: Optional[str] = None
     ) -> None:
         now = datetime.now(timezone.utc).isoformat()
+        snap = profile_snapshot or {}
+        model_name = model or snap.get("_model") or ""
         with self._get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute(
                 """
                 INSERT OR REPLACE INTO tasks 
-                (id, timestamp, job_url, portal_family, mode, status, profile_snapshot)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                (id, timestamp, job_url, portal_family, mode, status, profile_snapshot, model)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     task_id,
@@ -99,7 +117,8 @@ class JobDatabase:
                     portal_family,
                     mode,
                     status,
-                    json.dumps(profile_snapshot or {})
+                    json.dumps(snap),
+                    model_name
                 )
             )
             conn.commit()
@@ -111,32 +130,57 @@ class JobDatabase:
         duration_seconds: float = 0,
         usage: Optional[Dict[str, Any]] = None,
         cost_usd: float = 0,
-        summary: str = ""
+        summary: str = "",
+        model: Optional[str] = None
     ) -> None:
         usage = usage or {}
         with self._get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute(
-                """
-                UPDATE tasks
-                SET status = ?, duration_seconds = ?, input_tokens = ?, output_tokens = ?,
-                    thinking_tokens = ?, cache_read_tokens = ?, total_tokens = ?,
-                    cost_usd = ?, summary = ?
-                WHERE id = ?
-                """,
-                (
-                    status,
-                    round(duration_seconds, 2),
-                    usage.get("input_tokens", 0),
-                    usage.get("output_tokens", 0),
-                    usage.get("thinking_tokens", 0),
-                    usage.get("cache_read_tokens", 0),
-                    usage.get("total_tokens", 0),
-                    cost_usd,
-                    summary,
-                    task_id
+            if model:
+                cursor.execute(
+                    """
+                    UPDATE tasks
+                    SET status = ?, duration_seconds = ?, input_tokens = ?, output_tokens = ?,
+                        thinking_tokens = ?, cache_read_tokens = ?, total_tokens = ?,
+                        cost_usd = ?, summary = ?, model = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        status,
+                        round(duration_seconds, 2),
+                        usage.get("input_tokens", 0),
+                        usage.get("output_tokens", 0),
+                        usage.get("thinking_tokens", 0),
+                        usage.get("cache_read_tokens", 0),
+                        usage.get("total_tokens", 0),
+                        cost_usd,
+                        summary,
+                        model,
+                        task_id
+                    )
                 )
-            )
+            else:
+                cursor.execute(
+                    """
+                    UPDATE tasks
+                    SET status = ?, duration_seconds = ?, input_tokens = ?, output_tokens = ?,
+                        thinking_tokens = ?, cache_read_tokens = ?, total_tokens = ?,
+                        cost_usd = ?, summary = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        status,
+                        round(duration_seconds, 2),
+                        usage.get("input_tokens", 0),
+                        usage.get("output_tokens", 0),
+                        usage.get("thinking_tokens", 0),
+                        usage.get("cache_read_tokens", 0),
+                        usage.get("total_tokens", 0),
+                        cost_usd,
+                        summary,
+                        task_id
+                    )
+                )
             conn.commit()
 
     def update_task_status(self, task_id: str, status: str) -> None:
@@ -184,13 +228,13 @@ class JobDatabase:
         offset = max(0, (page - 1) * page_size)
         with self._get_connection() as conn:
             cursor = conn.cursor()
-            # Count query
+            cols = "id, timestamp, job_url, portal_family, mode, status, duration_seconds, total_tokens, cost_usd, model"
             if status:
                 cursor.execute("SELECT COUNT(*) FROM tasks WHERE status = ?", (status,))
                 total = cursor.fetchone()[0]
                 cursor.execute(
-                    """
-                    SELECT id, timestamp, job_url, portal_family, mode, status, duration_seconds, total_tokens, cost_usd
+                    f"""
+                    SELECT {cols}
                     FROM tasks
                     WHERE status = ?
                     ORDER BY timestamp DESC
@@ -202,8 +246,8 @@ class JobDatabase:
                 cursor.execute("SELECT COUNT(*) FROM tasks")
                 total = cursor.fetchone()[0]
                 cursor.execute(
-                    """
-                    SELECT id, timestamp, job_url, portal_family, mode, status, duration_seconds, total_tokens, cost_usd
+                    f"""
+                    SELECT {cols}
                     FROM tasks
                     ORDER BY timestamp DESC
                     LIMIT ? OFFSET ?
@@ -239,14 +283,74 @@ class JobDatabase:
             cursor.execute("SELECT COUNT(*) FROM tasks WHERE status IN ('READY_FOR_REVIEW', 'SUBMITTED', 'COMPLETED')")
             successful_runs = cursor.fetchone()[0]
 
-            cursor.execute("SELECT COALESCE(SUM(total_tokens), 0), COALESCE(SUM(cost_usd), 0) FROM tasks")
+            cursor.execute("SELECT COUNT(*) FROM tasks WHERE status LIKE 'BLOCKED_%'")
+            blocked_runs = cursor.fetchone()[0]
+
+            cursor.execute("""
+                SELECT 
+                    COALESCE(SUM(total_tokens), 0),
+                    COALESCE(SUM(input_tokens), 0),
+                    COALESCE(SUM(output_tokens), 0),
+                    COALESCE(SUM(thinking_tokens), 0),
+                    COALESCE(SUM(cache_read_tokens), 0)
+                FROM tasks
+            """)
             row = cursor.fetchone()
-            total_tokens = row[0]
-            total_cost = round(row[1], 4)
 
             return {
                 "total_applications": total_apps,
                 "successful_runs": successful_runs,
-                "total_tokens_consumed": total_tokens,
-                "total_cost_usd": total_cost
+                "blocked_runs": blocked_runs,
+                "total_tokens_consumed": row[0],
+                "total_input_tokens": row[1],
+                "total_output_tokens": row[2],
+                "total_thinking_tokens": row[3],
+                "total_cache_read_tokens": row[4]
             }
+
+    # ── Candidate Profile CRUD ──────────────────────────────────────────────
+
+    def get_profile(self) -> List[Dict[str, Any]]:
+        """
+        Returns all candidate profile fields as a list of {key, value, description} dicts,
+        ordered by rowid (insertion order).
+        """
+        with self._get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT key, value, description FROM candidate_profile ORDER BY rowid ASC")
+            return [{"label": r["key"], "value": r["value"], "description": r["description"]}
+                    for r in cursor.fetchall()]
+
+    def save_profile(self, entries: List[Dict[str, Any]]) -> int:
+        """
+        Upserts a list of {label/key, value, description} dicts into candidate_profile.
+        Uses UPSERT so only changed rows are touched — existing untouched keys remain.
+        Returns the count of rows upserted.
+        """
+        now = datetime.now(timezone.utc).isoformat()
+        with self._get_connection() as conn:
+            cursor = conn.cursor()
+            count = 0
+            for entry in entries:
+                key = entry.get("label") or entry.get("key")
+                if not key:
+                    continue
+                cursor.execute(
+                    """
+                    INSERT INTO candidate_profile (key, value, description, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(key) DO UPDATE SET
+                        value = excluded.value,
+                        description = excluded.description,
+                        updated_at = excluded.updated_at
+                    """,
+                    (key, entry.get("value", ""), entry.get("description", ""), now)
+                )
+                count += 1
+            conn.commit()
+            return count
+
+    def get_profile_flat(self) -> Dict[str, Any]:
+        """Returns a flat {key: value} dict for all profile fields."""
+        entries = self.get_profile()
+        return {e["label"]: e["value"] for e in entries}

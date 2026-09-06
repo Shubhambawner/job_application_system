@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>Autonomous Job Application Command Center</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -30,6 +33,12 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased">
 
+  <!-- Toast Notification -->
+  <div id="toastNotification" class="fixed bottom-5 right-5 z-50 transform transition-all duration-300 translate-y-20 opacity-0 pointer-events-none flex items-center space-x-3 px-4 py-3 rounded-xl shadow-2xl border text-sm">
+    <span id="toastIcon"></span>
+    <span id="toastMessage" class="font-medium"></span>
+  </div>
+
   <!-- Navigation Bar -->
   <header class="border-b border-slate-800 bg-slate-900/60 backdrop-blur sticky top-0 z-30">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -44,6 +53,21 @@
           <p class="text-xs text-slate-400">Autonomous Job Application Command Center &amp; MCP Hub</p>
         </div>
       </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center space-x-1 bg-slate-950/80 p-1 rounded-lg border border-slate-800">
+        <button id="navTabTasks" onclick="switchView('tasks')" class="px-4 py-1.5 rounded-md text-xs font-semibold bg-sky-600 text-white transition flex items-center space-x-1.5">
+          <span>📋 Applications</span>
+          <span id="navTasksCount" class="px-1.5 py-0.2 rounded-full text-[10px] bg-sky-900 text-sky-200">0</span>
+        </button>
+        <button id="navTabProfile" onclick="switchView('profile')" class="px-4 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-900 transition flex items-center space-x-1.5">
+          <span>👤 Candidate Profile</span>
+          <span id="navProfileCount" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-800 text-slate-300">50</span>
+        </button>
+      </nav>
+
+      <!-- System Status Indicators -->
+      <div class="flex items-center space-x-3">
         <div id="appCdpStatus" class="flex items-center space-x-2 text-xs px-3 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span>App CDP :9222</span>
@@ -55,7 +79,7 @@
         <div class="text-xs px-2.5 py-1 rounded bg-slate-800 text-slate-400 border border-slate-700">
           MCP: <span class="text-sky-400 font-mono">/sse</span>
         </div>
-        <button onclick="fetchTasks()" class="p-2 rounded-lg border border-slate-800 hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition" title="Refresh">
+        <button onclick="refreshCurrentView()" class="p-2 rounded-lg border border-slate-800 hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition" title="Refresh">
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
@@ -66,152 +90,248 @@
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full space-y-8">
 
-    <!-- Stat Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
-        <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Applications</p>
-        <p id="statTotalApps" class="text-2xl font-bold mt-2 text-white">0</p>
-        <p class="text-xs text-slate-500 mt-1">Stored in Supabase + Cloudflare S3</p>
-      </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
-        <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Successful / Ready</p>
-        <p id="statSuccessRuns" class="text-2xl font-bold mt-2 text-emerald-400">0</p>
-        <p class="text-xs text-emerald-500/70 mt-1">Ready for review</p>
-      </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
-        <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Tokens Consumed</p>
-        <p id="statTokens" class="text-2xl font-bold mt-2 text-sky-400">0</p>
-        <p class="text-xs text-slate-500 mt-1">Context + ARIA snapshots</p>
-      </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
-        <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Cost</p>
-        <p id="statCost" class="text-2xl font-bold mt-2 text-indigo-400">$0.0000</p>
-        <p class="text-xs text-slate-500 mt-1">Estimated USD</p>
-      </div>
-    </div>
+    <!-- ========================================== -->
+    <!-- VIEW 1: APPLICATIONS & TASKS               -->
+    <!-- ========================================== -->
+    <div id="tasksView" class="space-y-8">
 
-    <!-- Quick Action: Launch New Application -->
-    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-6 shadow-md">
-      <h2 class="text-base font-semibold text-slate-200 mb-4 flex items-center space-x-2">
-        <span>🚀 Enqueue Autonomous Application</span>
-      </h2>
-      <form id="applyForm" onsubmit="handleApplySubmit(event)" class="space-y-4">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div class="lg:col-span-6">
-            <label class="block text-xs font-medium text-slate-400 mb-1.5">Job Application Link</label>
-            <input
-              type="url"
-              id="jobUrlInput"
-              required
-              placeholder="e.g. https://jobs.ashbyhq.com/company/job-id/application or Workday URL"
-              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
-            />
+      <!-- Stat Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
+          <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Applications</p>
+          <p id="statTotalApps" class="text-2xl font-bold mt-2 text-white">0</p>
+          <p class="text-xs text-slate-500 mt-1">Stored in Supabase + Cloudflare S3</p>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
+          <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Successful / Ready</p>
+          <p id="statSuccessRuns" class="text-2xl font-bold mt-2 text-emerald-400">0</p>
+          <p class="text-xs text-emerald-500/70 mt-1">Ready for review or submitted</p>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
+          <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Tokens Consumed</p>
+          <p id="statTokens" class="text-2xl font-bold mt-2 text-sky-400">0</p>
+          <p class="text-xs text-slate-500 mt-1" id="statTokensSub">Context + ARIA snapshots</p>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 shadow-sm">
+          <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Blocked / Action Needed</p>
+          <p id="statBlockedRuns" class="text-2xl font-bold mt-2 text-amber-400">0</p>
+          <p class="text-xs text-amber-500/70 mt-1">Missing facts or site blocker</p>
+        </div>
+      </div>
+
+      <!-- Quick Action: Launch New Application -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-6 shadow-md">
+        <h2 class="text-base font-semibold text-slate-200 mb-4 flex items-center space-x-2">
+          <span>🚀 Enqueue Autonomous Application</span>
+        </h2>
+        <form id="applyForm" onsubmit="handleApplySubmit(event)" class="space-y-4">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-6">
+              <label class="block text-xs font-medium text-slate-400 mb-1.5">Job Application Link</label>
+              <input
+                type="url"
+                id="jobUrlInput"
+                required
+                placeholder="e.g. https://jobs.ashbyhq.com/company/job-id/application or Workday URL"
+                class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+              />
+            </div>
+            <div class="lg:col-span-4">
+              <label class="block text-xs font-medium text-slate-400 mb-1.5">Resume Cloud URL (Optional R2 / S3 / HTTP)</label>
+              <input
+                type="text"
+                id="resumeUrlInput"
+                placeholder="e.g. https://... or jobsearch/resume.pdf"
+                class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+              />
+            </div>
+            <div class="lg:col-span-2">
+              <label class="block text-xs font-medium text-slate-400 mb-1.5">Execution Mode</label>
+              <select
+                id="modeSelect"
+                class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500 transition"
+              >
+                <option value="test" selected>Test Mode (Stop at Review)</option>
+                <option value="real">Real Mode (Submit)</option>
+              </select>
+            </div>
           </div>
-          <div class="lg:col-span-4">
-            <label class="block text-xs font-medium text-slate-400 mb-1.5">Resume Cloud URL (Optional R2 / S3 / HTTP)</label>
-            <input
-              type="text"
-              id="resumeUrlInput"
-              placeholder="e.g. https://... or jobsearch/resume.pdf"
-              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
-            />
-          </div>
-          <div class="lg:col-span-2">
-            <label class="block text-xs font-medium text-slate-400 mb-1.5">Execution Mode</label>
-            <select
-              id="modeSelect"
-              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500 transition"
+          <div class="flex justify-between items-center pt-1">
+            <p class="text-xs text-slate-500">
+              Adaptive routing automatically alternates between <span class="text-sky-400 font-mono">gemini-3.6-flash-low</span> (Group 1) and <span class="text-indigo-400 font-mono">gpt-oss-120b-medium</span> (Group 2).
+            </p>
+            <button
+              type="submit"
+              id="applyBtn"
+              class="bg-sky-600 hover:bg-sky-500 text-white font-medium py-2.5 px-6 rounded-lg text-sm shadow-sm hover:shadow-sky-500/20 transition flex items-center justify-center space-x-2"
             >
-              <option value="test" selected>Test Mode (Stop at Review)</option>
-              <option value="real">Real Mode (Submit)</option>
-            </select>
+              <span>Queue Task</span>
+            </button>
+          </div>
+        </form>
+        <div id="activeTaskBanner" class="hidden mt-4 p-3 bg-sky-950/40 border border-sky-800/40 rounded-lg flex items-center space-x-3 text-xs text-sky-300">
+          <svg class="animate-spin h-4 w-4 text-sky-400" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+          <span id="activeTaskText">Agent actively navigating and filling application...</span>
+        </div>
+      </div>
+
+      <!-- Tasks History Table & Pagination -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden shadow-md">
+        <div class="px-6 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-semibold text-slate-200">Application Tasks &amp; History</h3>
+            <p class="text-xs text-slate-500">Stored in Supabase persistent task registry. Click any row for full details and layered artifacts.</p>
+          </div>
+          <div class="flex items-center space-x-3">
+            <div class="flex items-center space-x-2">
+              <label class="text-xs text-slate-400">Filter:</label>
+              <select id="statusFilter" onchange="handleFilterChange()" class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-sky-500">
+                <option value="">All Statuses</option>
+                <option value="QUEUED">Queued</option>
+                <option value="IN_PROGRESS">In Progress</option>
+                <option value="READY_FOR_REVIEW">Ready For Review</option>
+                <option value="SUBMITTED">Submitted</option>
+                <option value="BLOCKED_MISSING_DATA">Blocked: Missing Data</option>
+                <option value="BLOCKED_CONFUSION">Blocked: Confusion / Validation</option>
+                <option value="BLOCKED_JOB_CLOSED">Blocked: Job Closed</option>
+                <option value="BLOCKED_UI_ERROR">Blocked: UI Error</option>
+                <option value="FAILED">Failed</option>
+                <option value="ERROR">Error</option>
+              </select>
+            </div>
+            <span id="taskCountBadge" class="text-xs bg-slate-800 text-slate-400 px-2.5 py-1 rounded-full">0 total</span>
           </div>
         </div>
-        <div class="flex justify-end">
-          <button
-            type="submit"
-            id="applyBtn"
-            class="bg-sky-600 hover:bg-sky-500 text-white font-medium py-2.5 px-6 rounded-lg text-sm shadow-sm hover:shadow-sky-500/20 transition flex items-center justify-center space-x-2"
-          >
-            <span>Queue Task</span>
-          </button>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm text-slate-400">
+            <thead class="bg-slate-950/50 text-xs uppercase font-medium text-slate-500 border-b border-slate-800">
+              <tr>
+                <th class="px-6 py-3.5">Status</th>
+                <th class="px-6 py-3.5">Target Job URL</th>
+                <th class="px-6 py-3.5">Portal</th>
+                <th class="px-6 py-3.5">Mode</th>
+                <th class="px-6 py-3.5">Duration</th>
+                <th class="px-6 py-3.5">Model &amp; Tokens</th>
+                <th class="px-6 py-3.5 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="taskTableBody" class="divide-y divide-slate-800/60">
+              <tr>
+                <td colspan="7" class="px-6 py-8 text-center text-slate-600">Loading tasks...</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </form>
-      <div id="activeTaskBanner" class="hidden mt-4 p-3 bg-sky-950/40 border border-sky-800/40 rounded-lg flex items-center space-x-3 text-xs text-sky-300">
-        <svg class="animate-spin h-4 w-4 text-sky-400" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-        </svg>
-        <span id="activeTaskText">Agent actively navigating and filling application...</span>
+
+        <!-- Pagination Footer -->
+        <div class="px-6 py-3.5 border-t border-slate-800 bg-slate-950/30 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+          <div id="paginationInfo">Showing 0 to 0 of 0 tasks</div>
+          <div class="flex items-center space-x-2">
+            <button id="prevBtn" onclick="changePage(-1)" class="px-3 py-1.5 rounded-lg border border-slate-800 hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 transition">
+              &larr; Previous
+            </button>
+            <span id="pageIndicator" class="px-2 font-mono text-slate-300">Page 1 / 1</span>
+            <button id="nextBtn" onclick="changePage(1)" class="px-3 py-1.5 rounded-lg border border-slate-800 hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 transition">
+              Next &rarr;
+            </button>
+          </div>
+        </div>
       </div>
+
     </div>
 
-    <!-- Tasks History Table & Pagination -->
-    <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden shadow-md">
-      <div class="px-6 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h3 class="text-base font-semibold text-slate-200">Application Tasks &amp; History</h3>
-          <p class="text-xs text-slate-500">Paginated partial details from SQLite. Click any row for full detail and layered artifacts.</p>
-        </div>
-        <div class="flex items-center space-x-3">
-          <div class="flex items-center space-x-2">
-            <label class="text-xs text-slate-400">Filter:</label>
-            <select id="statusFilter" onchange="handleFilterChange()" class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-sky-500">
-              <option value="">All Statuses</option>
-              <option value="QUEUED">Queued</option>
-              <option value="IN_PROGRESS">In Progress</option>
-              <option value="READY_FOR_REVIEW">Ready For Review</option>
-              <option value="SUBMITTED">Submitted</option>
-              <option value="FAILED">Failed</option>
-              <option value="ERROR">Error</option>
-            </select>
+    <!-- ========================================== -->
+    <!-- VIEW 2: CANDIDATE PROFILE MANAGER          -->
+    <!-- ========================================== -->
+    <div id="profileView" class="hidden space-y-6">
+
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-6 shadow-md">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+          <div>
+            <h2 class="text-lg font-bold text-white flex items-center space-x-2">
+              <span>👤 Candidate Profile Facts</span>
+              <span class="text-xs font-normal text-emerald-400 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30">Single Source of Truth</span>
+            </h2>
+            <p class="text-xs text-slate-400 mt-1">
+              Synchronized directly with <code class="text-sky-400 font-mono">static/profile.json</code>. The agent uses these exact facts to answer ATS application questions.
+            </p>
           </div>
-          <span id="taskCountBadge" class="text-xs bg-slate-800 text-slate-400 px-2.5 py-1 rounded-full">0 total</span>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="relative">
+              <input
+                type="text"
+                id="profileSearchInput"
+                oninput="handleProfileSearch()"
+                placeholder="Search facts (e.g. salary, education, phone)..."
+                class="w-64 bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500 transition"
+              />
+              <svg class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
+
+            <button
+              onclick="toggleRawJsonMode()"
+              id="rawJsonToggleBtn"
+              class="px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition flex items-center space-x-1.5"
+            >
+              <span>{ } Raw JSON</span>
+            </button>
+
+            <button
+              onclick="openAddFieldModal()"
+              class="px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition flex items-center space-x-1.5"
+            >
+              <span>+ Add Field</span>
+            </button>
+
+            <button
+              onclick="saveProfileChanges()"
+              id="saveProfileBtn"
+              class="px-5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm hover:shadow-emerald-500/20 transition flex items-center space-x-1.5"
+            >
+              <span>Save Changes</span>
+            </button>
+          </div>
         </div>
+
+        <!-- Visual Form Grid View -->
+        <div id="profileFormContainer" class="mt-6 space-y-6">
+          <div class="text-xs text-slate-500 flex items-center justify-between">
+            <span id="profileFilterSummary">Showing all profile fields</span>
+            <span id="profileEntriesCount" class="font-mono">50 entries</span>
+          </div>
+          <div id="profileEntriesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- Raw JSON Editor View (Hidden by default) -->
+        <div id="profileRawContainer" class="hidden mt-6 space-y-3">
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <span>Direct JSON Editor for <code class="text-sky-400 font-mono">static/profile.json</code></span>
+            <span id="jsonValidationMsg" class="text-emerald-400 font-medium">Valid JSON</span>
+          </div>
+          <textarea
+            id="rawJsonTextarea"
+            oninput="validateRawJson()"
+            rows="24"
+            class="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs font-mono text-slate-200 focus:outline-none focus:border-sky-500 leading-relaxed"
+          ></textarea>
+        </div>
+
       </div>
 
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm text-slate-400">
-          <thead class="bg-slate-950/50 text-xs uppercase font-medium text-slate-500 border-b border-slate-800">
-            <tr>
-              <th class="px-6 py-3.5">Status</th>
-              <th class="px-6 py-3.5">Target Job URL</th>
-              <th class="px-6 py-3.5">Portal</th>
-              <th class="px-6 py-3.5">Mode</th>
-              <th class="px-6 py-3.5">Duration</th>
-              <th class="px-6 py-3.5">Tokens</th>
-              <th class="px-6 py-3.5">Cost</th>
-              <th class="px-6 py-3.5 text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody id="taskTableBody" class="divide-y divide-slate-800/60">
-            <tr>
-              <td colspan="8" class="px-6 py-8 text-center text-slate-600">Loading tasks...</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Pagination Footer -->
-      <div class="px-6 py-3.5 border-t border-slate-800 bg-slate-950/30 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
-        <div id="paginationInfo">
-          Showing 0 to 0 of 0 tasks
-        </div>
-        <div class="flex items-center space-x-2">
-          <button id="prevBtn" onclick="changePage(-1)" class="px-3 py-1.5 rounded-lg border border-slate-800 hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 transition">
-            &larr; Previous
-          </button>
-          <span id="pageIndicator" class="px-2 font-mono text-slate-300">Page 1 / 1</span>
-          <button id="nextBtn" onclick="changePage(1)" class="px-3 py-1.5 rounded-lg border border-slate-800 hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 transition">
-            Next &rarr;
-          </button>
-        </div>
-      </div>
     </div>
 
   </main>
 
-  <!-- Full Detail Modal (Fetches /api/tasks/{task_id}) -->
+  <!-- Detail Modal -->
   <div id="detailModal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
       <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
@@ -220,6 +340,7 @@
           <span id="modalStatusBadge" class="text-xs px-2.5 py-1 rounded-full font-medium">STATUS</span>
           <span id="modalModeBadge" class="text-xs px-2.5 py-1 rounded-full font-medium bg-slate-800 text-slate-300">TEST MODE</span>
           <span id="modalPortalBadge" class="text-xs px-2.5 py-1 rounded-full font-medium bg-sky-950 text-sky-400 border border-sky-800/40">PORTAL</span>
+          <span id="modalModelBadge" class="text-xs px-2.5 py-1 rounded-full font-medium font-mono bg-indigo-950 text-indigo-300 border border-indigo-800/40">MODEL</span>
         </div>
         <button onclick="closeModal()" class="text-slate-400 hover:text-white transition p-1">
           <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -229,6 +350,21 @@
       </div>
       
       <div class="p-6 overflow-y-auto space-y-6 flex-1 text-slate-300">
+        
+        <!-- Blocked / Action Required Banner (shown only if status starts with BLOCKED_) -->
+        <div id="modalBlockedBanner" class="hidden p-4 rounded-xl border bg-amber-950/40 border-amber-800/50 text-amber-300 text-xs space-y-2">
+          <div class="flex items-center space-x-2 font-bold text-amber-200 text-sm">
+            <span>⚠️ Application Blocked</span>
+            <span id="modalBlockedType" class="text-xs px-2 py-0.5 rounded bg-amber-900/60 font-mono"></span>
+          </div>
+          <p id="modalBlockedMsg">The application encountered a condition requiring attention.</p>
+          <div class="pt-1">
+            <button onclick="closeModal(); switchView('profile');" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold transition">
+              Update Profile Facts &rarr;
+            </button>
+          </div>
+        </div>
+
         <!-- Target Link -->
         <div>
           <p class="text-xs uppercase tracking-wider text-slate-500 font-medium mb-1">Target Application Link</p>
@@ -241,7 +377,11 @@
         </div>
 
         <!-- Metric Grid -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-950 p-4 rounded-xl border border-slate-800/80">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 bg-slate-950 p-4 rounded-xl border border-slate-800/80">
+          <div>
+            <p class="text-xs text-slate-500">Model Used</p>
+            <p id="modalModel" class="text-xs font-mono font-semibold text-indigo-300 mt-1">-</p>
+          </div>
           <div>
             <p class="text-xs text-slate-500">Duration</p>
             <p id="modalDuration" class="text-base font-semibold text-slate-200 mt-0.5">-</p>
@@ -251,8 +391,8 @@
             <p id="modalTokens" class="text-base font-semibold text-sky-400 mt-0.5">-</p>
           </div>
           <div>
-            <p class="text-xs text-slate-500">Cost (USD)</p>
-            <p id="modalCost" class="text-base font-semibold text-indigo-400 mt-0.5">-</p>
+            <p class="text-xs text-slate-500">Token Breakdown</p>
+            <p id="modalBreakdown" class="text-xs font-mono text-slate-300 mt-1">-</p>
           </div>
           <div>
             <p class="text-xs text-slate-500">Timestamp</p>
@@ -271,14 +411,14 @@
           </div>
         </div>
 
-        <!-- Verification Screenshot Preview -->
+        <!-- Screenshot Preview -->
         <div id="modalScreenshotSection">
           <div class="flex items-center justify-between mb-2">
-            <p class="text-xs uppercase tracking-wider text-slate-500 font-medium">Verification Screenshot Preview</p>
+            <p class="text-xs uppercase tracking-wider text-slate-500 font-medium" id="modalScreenshotTitle">Verification Screenshot Preview</p>
             <a id="modalScreenshotLink" href="#" target="_blank" class="text-xs text-sky-400 hover:text-sky-300 underline">Open Full Image ↗</a>
           </div>
           <div class="border border-slate-800 rounded-xl overflow-hidden bg-black/40 max-h-96 flex items-center justify-center">
-            <img id="modalScreenshotImg" src="" alt="Verification Screenshot" class="w-full object-contain max-h-96" />
+            <img id="modalScreenshotImg" src="" alt="Screenshot" class="w-full object-contain max-h-96" />
           </div>
         </div>
 
@@ -298,13 +438,88 @@
     </div>
   </div>
 
+  <!-- Add Field Modal -->
+  <div id="addFieldModal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <h3 class="text-base font-bold text-white flex items-center space-x-2">
+        <span>+ Add Candidate Profile Field</span>
+      </h3>
+      <p class="text-xs text-slate-400">Add a new key-value pair to answer employer questions or provide required facts.</p>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-1">Field Key (label)</label>
+          <input type="text" id="newFieldKey" placeholder="e.g. security_clearance, transcript_url" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-1">Field Value</label>
+          <textarea id="newFieldValue" rows="3" placeholder="Enter answer or fact value..." class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-sky-500"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-1">Description (Optional)</label>
+          <input type="text" id="newFieldDesc" placeholder="e.g. Candidate security clearance details" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-sky-500" />
+        </div>
+      </div>
+      <div class="flex justify-end space-x-2 pt-2">
+        <button onclick="closeAddFieldModal()" class="px-3 py-1.5 rounded-lg border border-slate-800 text-xs text-slate-400 hover:bg-slate-800 transition">Cancel</button>
+        <button onclick="confirmAddField()" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition">Add Field</button>
+      </div>
+    </div>
+  </div>
+
   <script>
+    let currentView = 'tasks';
     let currentPage = 1;
     const pageSize = 10;
     let currentStatusFilter = '';
     let totalTasksCount = 0;
     let totalPagesCount = 1;
+    let rawProfileData = { entries: [] };
+    let isRawJsonMode = false;
 
+    // View Switching
+    function switchView(view) {
+      currentView = view;
+      const tasksView = document.getElementById('tasksView');
+      const profileView = document.getElementById('profileView');
+      const tabTasks = document.getElementById('navTabTasks');
+      const tabProfile = document.getElementById('navTabProfile');
+
+      if (view === 'tasks') {
+        tasksView.classList.remove('hidden');
+        profileView.classList.add('hidden');
+        tabTasks.className = "px-4 py-1.5 rounded-md text-xs font-semibold bg-sky-600 text-white transition flex items-center space-x-1.5";
+        tabProfile.className = "px-4 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-900 transition flex items-center space-x-1.5";
+        fetchTasks();
+      } else {
+        tasksView.classList.add('hidden');
+        profileView.classList.remove('hidden');
+        tabProfile.className = "px-4 py-1.5 rounded-md text-xs font-semibold bg-sky-600 text-white transition flex items-center space-x-1.5";
+        tabTasks.className = "px-4 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-900 transition flex items-center space-x-1.5";
+        fetchProfile();
+      }
+    }
+
+    function refreshCurrentView() {
+      if (currentView === 'tasks') fetchTasks();
+      else fetchProfile();
+    }
+
+    // Toast Utility
+    function showToast(message, isSuccess = true) {
+      const toast = document.getElementById('toastNotification');
+      const icon = document.getElementById('toastIcon');
+      const msg = document.getElementById('toastMessage');
+
+      toast.className = `fixed bottom-5 right-5 z-50 transform transition-all duration-300 opacity-100 pointer-events-auto flex items-center space-x-3 px-4 py-3 rounded-xl shadow-2xl border text-sm ${isSuccess ? 'bg-slate-900 border-emerald-500/50 text-emerald-300' : 'bg-slate-900 border-rose-500/50 text-rose-300'}`;
+      icon.innerHTML = isSuccess ? '✅' : '❌';
+      msg.innerText = message;
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-20', 'pointer-events-none');
+      }, 3500);
+    }
+
+    // Tasks Fetching & Rendering
     async function fetchTasks() {
       try {
         let url = `/api/tasks?page=${currentPage}&page_size=${pageSize}`;
@@ -315,10 +530,13 @@
         const data = await res.json();
         
         // Update stats
-        document.getElementById('statTotalApps').innerText = data.stats.total_applications || 0;
-        document.getElementById('statSuccessRuns').innerText = data.stats.successful_runs || 0;
-        document.getElementById('statTokens').innerText = (data.stats.total_tokens_consumed || 0).toLocaleString();
-        document.getElementById('statCost').innerText = '$' + (data.stats.total_cost_usd || 0).toFixed(4);
+        const stats = data.stats || {};
+        document.getElementById('statTotalApps').innerText = stats.total_applications || 0;
+        document.getElementById('statSuccessRuns').innerText = stats.successful_runs || 0;
+        document.getElementById('statTokens').innerText = (stats.total_tokens_consumed || 0).toLocaleString();
+        document.getElementById('statTokensSub').innerText = `In: ${(stats.total_input_tokens || 0).toLocaleString()} | Out: ${(stats.total_output_tokens || 0).toLocaleString()}`;
+        document.getElementById('statBlockedRuns').innerText = stats.blocked_runs || 0;
+        document.getElementById('navTasksCount').innerText = stats.total_applications || 0;
 
         // CDP Status for App & Search Browser Instances
         const b = data.browsers || {};
@@ -342,7 +560,6 @@
 
         // Active task banner
         const activeBanner = document.getElementById('activeTaskBanner');
-        const applyBtn = document.getElementById('applyBtn');
         if (data.active_task && data.active_task.running) {
           activeBanner.classList.remove('hidden');
           document.getElementById('activeTaskText').innerText = `Active Task [${data.active_task.task_id}]: Applying to ${data.active_task.job_url}`;
@@ -365,7 +582,7 @@
       const tbody = document.getElementById('taskTableBody');
 
       if (!tasks.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="px-6 py-8 text-center text-slate-600">No application tasks found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="px-6 py-8 text-center text-slate-600">No application tasks found.</td></tr>';
         return;
       }
 
@@ -373,16 +590,31 @@
         const isReady = task.status.includes('READY') || task.status.includes('APPLIED') || task.status.includes('SUBMITTED');
         const isQueued = task.status === 'QUEUED';
         const isProgress = task.status === 'IN_PROGRESS';
+        const isBlocked = task.status.startsWith('BLOCKED_');
         
-        let statusBg = 'bg-amber-500/10 text-amber-400 border-amber-500/30';
+        let statusBg = 'bg-rose-500/10 text-rose-400 border-rose-500/30';
         if (isReady) statusBg = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
-        if (isQueued) statusBg = 'bg-sky-500/10 text-sky-400 border-sky-500/30';
-        if (isProgress) statusBg = 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30 animate-pulse';
+        else if (isQueued) statusBg = 'bg-sky-500/10 text-sky-400 border-sky-500/30';
+        else if (isProgress) statusBg = 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30 animate-pulse';
+        else if (isBlocked) statusBg = 'bg-amber-500/10 text-amber-400 border-amber-500/30 font-semibold';
 
         const isReal = (task.mode || '').toLowerCase() === 'real';
         const modeBadge = isReal ? '<span class="text-[10px] px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800/40">REAL</span>' : '<span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400">TEST</span>';
+        
+        const modelName = task.model || 'gemini-3.6-flash-low';
+        let modelBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-slate-800 text-slate-300 border border-slate-700">${modelName}</span>`;
+        if (modelName.includes('oss')) {
+          modelBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-indigo-950 text-indigo-300 border border-indigo-800/50">gpt-oss-120b</span>`;
+        } else if (modelName.includes('3.6')) {
+          modelBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-sky-950 text-sky-300 border border-sky-800/50">gemini-3.6-flash</span>`;
+        } else if (modelName.includes('3.7-flash-low')) {
+          modelBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-teal-950 text-teal-300 border border-teal-800/50">gemini-3.7-flash</span>`;
+        } else if (modelName.includes('high') || modelName.includes('pro')) {
+          modelBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-950 text-amber-300 border border-amber-800/50">${modelName}</span>`;
+        }
+
         const tokens = (task.total_tokens) ? task.total_tokens.toLocaleString() : '-';
-        const cost = (task.cost_usd !== undefined && task.cost_usd !== null) ? `$${task.cost_usd.toFixed(4)}` : '-';
+        const tokenSub = (task.total_tokens) ? `<div class="text-[10px] text-slate-500 font-mono mt-0.5">in: ${(task.input_tokens || 0).toLocaleString()} | out: ${(task.output_tokens || 0).toLocaleString()}</div>` : '';
 
         return `
           <tr class="hover:bg-slate-800/30 transition cursor-pointer" onclick="openModal('${task.id}')">
@@ -403,11 +635,10 @@
             <td class="px-6 py-4 whitespace-nowrap text-xs text-slate-400">
               ${task.duration_seconds || 0}s
             </td>
-            <td class="px-6 py-4 whitespace-nowrap text-xs text-sky-400 font-medium">
-              ${tokens}
-            </td>
-            <td class="px-6 py-4 whitespace-nowrap text-xs text-indigo-400 font-medium">
-              ${cost}
+            <td class="px-6 py-4 whitespace-nowrap">
+              <div>${modelBadge}</div>
+              <div class="text-xs text-sky-400 font-mono font-medium mt-1">${tokens} tok</div>
+              ${tokenSub}
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-right text-xs">
               <button class="text-sky-400 hover:text-sky-300 font-medium">View Details ↗</button>
@@ -455,20 +686,37 @@
         
         const isReady = task.status.includes('READY') || task.status.includes('APPLIED') || task.status.includes('SUBMITTED');
         const isQueued = task.status === 'QUEUED';
-        let badgeStyle = 'bg-amber-500/10 text-amber-400 border-amber-500/30';
+        const isBlocked = task.status.startsWith('BLOCKED_');
+
+        let badgeStyle = 'bg-rose-500/10 text-rose-400 border-rose-500/30';
         if (isReady) badgeStyle = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
-        if (isQueued) badgeStyle = 'bg-sky-500/10 text-sky-400 border-sky-500/30';
+        else if (isQueued) badgeStyle = 'bg-sky-500/10 text-sky-400 border-sky-500/30';
+        else if (isBlocked) badgeStyle = 'bg-amber-500/10 text-amber-400 border-amber-500/30 font-bold';
         document.getElementById('modalStatusBadge').className = `text-xs px-2.5 py-1 rounded-full font-medium border ${badgeStyle}`;
+
+        // Blocked Banner Check
+        const blockedBanner = document.getElementById('modalBlockedBanner');
+        if (isBlocked) {
+          blockedBanner.classList.remove('hidden');
+          document.getElementById('modalBlockedType').innerText = task.status;
+          document.getElementById('modalBlockedMsg').innerText = (task.summary || "This application was blocked. Please check missing fields or portal status below.").split("## New Learnings")[0];
+        } else {
+          blockedBanner.classList.add('hidden');
+        }
 
         document.getElementById('modalModeBadge').innerText = (task.mode || 'TEST').toUpperCase() + ' MODE';
         document.getElementById('modalPortalBadge').innerText = (task.portal_family || 'GENERIC').toUpperCase();
+        
+        const modalModelName = task.model || 'gemini-3.6-flash-low';
+        document.getElementById('modalModelBadge').innerText = modalModelName;
+        document.getElementById('modalModel').innerText = modalModelName;
 
         document.getElementById('modalJobUrl').href = task.job_url;
         document.getElementById('modalJobUrlText').innerText = task.job_url;
 
         document.getElementById('modalDuration').innerText = `${task.duration_seconds || 0}s`;
         document.getElementById('modalTokens').innerText = (task.total_tokens || 0).toLocaleString();
-        document.getElementById('modalCost').innerText = `$${(task.cost_usd || 0).toFixed(4)} USD`;
+        document.getElementById('modalBreakdown').innerText = `In: ${(task.input_tokens || 0).toLocaleString()} | Out: ${(task.output_tokens || 0).toLocaleString()} | Think: ${(task.thinking_tokens || 0).toLocaleString()} | Cache: ${(task.cache_read_tokens || 0).toLocaleString()}`;
         document.getElementById('modalTimestamp').innerText = new Date(task.timestamp).toLocaleString();
 
         document.getElementById('modalSummary').innerText = task.summary || "No summary provided.";
@@ -479,6 +727,7 @@
         document.getElementById('modalArtifactsCount').innerText = `${artifacts.length} file(s)`;
 
         let screenshotUrl = null;
+        let isErrorScreenshot = false;
         if (artifacts.length === 0) {
           artifactsListEl.innerHTML = '<p class="text-xs text-slate-600 col-span-2">No artifacts recorded yet.</p>';
         } else {
@@ -486,6 +735,7 @@
             const fileUrl = `/api/tasks/${task.id}/artifacts/${art.file_name}`;
             if (art.artifact_type.includes('screenshot') || art.file_name.endsWith('.png')) {
               screenshotUrl = fileUrl;
+              if (art.artifact_type === 'screenshot_error') isErrorScreenshot = true;
             }
             const s3Badge = art.s3_url ? `<a href="${art.s3_url}" target="_blank" class="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/40 hover:bg-emerald-900 transition whitespace-nowrap">R2 Cloud ☁️</a>` : '';
             return `
@@ -503,10 +753,11 @@
           }).join('');
         }
 
-        // Verification Screenshot Section
+        // Screenshot Section
         const imgSection = document.getElementById('modalScreenshotSection');
         if (screenshotUrl) {
           imgSection.classList.remove('hidden');
+          document.getElementById('modalScreenshotTitle').innerText = isErrorScreenshot ? "⚠️ Error Screenshot (Blocker State)" : "Verification Screenshot Preview";
           document.getElementById('modalScreenshotImg').src = screenshotUrl;
           document.getElementById('modalScreenshotLink').href = screenshotUrl;
         } else {
@@ -540,9 +791,9 @@
           body: JSON.stringify(payload)
         });
         if (res.ok) {
-          const resData = await res.json();
           document.getElementById('jobUrlInput').value = '';
           document.getElementById('resumeUrlInput').value = '';
+          showToast("Application queued successfully!");
           fetchTasks();
         } else {
           const err = await res.json();
@@ -553,9 +804,224 @@
       }
     }
 
-    // Auto-poll every 3 seconds
+    // ==========================================
+    // CANDIDATE PROFILE MANAGER LOGIC
+    // ==========================================
+    async function fetchProfile() {
+      try {
+        const res = await fetch('/api/profile');
+        if (!res.ok) return;
+        rawProfileData = await res.json();
+        
+        document.getElementById('navProfileCount').innerText = (rawProfileData.entries || []).length;
+        document.getElementById('profileEntriesCount').innerText = `${(rawProfileData.entries || []).length} entries`;
+
+        // Update raw textarea
+        document.getElementById('rawJsonTextarea').value = JSON.stringify(rawProfileData.entries || [], null, 2);
+
+        renderProfileForm(rawProfileData.entries || []);
+      } catch (err) {
+        console.error("Failed to load profile:", err);
+      }
+    }
+
+    function renderProfileForm(entries) {
+      const grid = document.getElementById('profileEntriesGrid');
+      const searchQuery = (document.getElementById('profileSearchInput').value || '').toLowerCase().trim();
+
+      const filtered = entries.filter(e => {
+        if (!searchQuery) return true;
+        const l = (e.label || '').toLowerCase();
+        const v = String(e.value || '').toLowerCase();
+        const d = (e.description || '').toLowerCase();
+        return l.includes(searchQuery) || v.includes(searchQuery) || d.includes(searchQuery);
+      });
+
+      document.getElementById('profileFilterSummary').innerText = searchQuery ? `Found ${filtered.length} matching fields for "${searchQuery}"` : "Showing all candidate profile fields";
+
+      if (!filtered.length) {
+        grid.innerHTML = '<div class="col-span-2 text-center py-12 text-slate-500 text-xs">No matching profile fields found. Click "+ Add Field" to create one.</div>';
+        return;
+      }
+
+      grid.innerHTML = filtered.map((item, idx) => {
+        const isLong = (String(item.value || '').length > 60);
+        const originalIndex = rawProfileData.entries.findIndex(x => x.label === item.label);
+
+        return `
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2.5 transition hover:border-slate-700">
+            <div class="flex items-center justify-between">
+              <label class="font-mono text-xs font-semibold text-sky-400 truncate" title="${item.label}">
+                ${item.label}
+              </label>
+              <button onclick="removeProfileField(${originalIndex})" class="text-slate-600 hover:text-rose-400 p-1 text-xs transition" title="Delete Field">
+                ✕
+              </button>
+            </div>
+            ${item.description ? `<p class="text-[11px] text-slate-500 leading-tight">${item.description}</p>` : ''}
+            <div>
+              ${isLong ? `
+                <textarea
+                  rows="3"
+                  onchange="updateFieldVal(${originalIndex}, this.value)"
+                  class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-sky-500 leading-relaxed font-sans"
+                >${item.value || ''}</textarea>
+              ` : `
+                <input
+                  type="text"
+                  value="${(item.value || '').replace(/"/g, '&quot;')}"
+                  onchange="updateFieldVal(${originalIndex}, this.value)"
+                  class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500 font-sans"
+                />
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateFieldVal(index, newVal) {
+      if (index >= 0 && index < rawProfileData.entries.length) {
+        rawProfileData.entries[index].value = newVal;
+        document.getElementById('rawJsonTextarea').value = JSON.stringify(rawProfileData.entries, null, 2);
+      }
+    }
+
+    function handleProfileSearch() {
+      renderProfileForm(rawProfileData.entries || []);
+    }
+
+    function toggleRawJsonMode() {
+      isRawJsonMode = !isRawJsonMode;
+      const formContainer = document.getElementById('profileFormContainer');
+      const rawContainer = document.getElementById('profileRawContainer');
+      const btn = document.getElementById('rawJsonToggleBtn');
+
+      if (isRawJsonMode) {
+        formContainer.classList.add('hidden');
+        rawContainer.classList.remove('hidden');
+        btn.innerText = "📋 Visual Form";
+        btn.className = "px-3 py-1.5 rounded-lg border border-sky-500/50 bg-sky-950/40 text-xs font-semibold text-sky-300 transition";
+        document.getElementById('rawJsonTextarea').value = JSON.stringify(rawProfileData.entries, null, 2);
+      } else {
+        formContainer.classList.remove('hidden');
+        rawContainer.classList.add('hidden');
+        btn.innerText = "{ } Raw JSON";
+        btn.className = "px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition flex items-center space-x-1.5";
+        renderProfileForm(rawProfileData.entries || []);
+      }
+    }
+
+    function validateRawJson() {
+      const text = document.getElementById('rawJsonTextarea').value;
+      const msg = document.getElementById('jsonValidationMsg');
+      try {
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed)) {
+          rawProfileData.entries = parsed;
+          msg.innerText = "Valid JSON Array";
+          msg.className = "text-emerald-400 font-medium";
+          return true;
+        } else {
+          msg.innerText = "Expected array of entries";
+          msg.className = "text-amber-400 font-medium";
+          return false;
+        }
+      } catch (e) {
+        msg.innerText = "Invalid JSON syntax";
+        msg.className = "text-rose-400 font-medium";
+        return false;
+      }
+    }
+
+    function openAddFieldModal() {
+      document.getElementById('newFieldKey').value = '';
+      document.getElementById('newFieldValue').value = '';
+      document.getElementById('newFieldDesc').value = '';
+      document.getElementById('addFieldModal').classList.remove('hidden');
+    }
+
+    function closeAddFieldModal() {
+      document.getElementById('addFieldModal').classList.add('hidden');
+    }
+
+    function confirmAddField() {
+      const key = document.getElementById('newFieldKey').value.trim();
+      const val = document.getElementById('newFieldValue').value.trim();
+      const desc = document.getElementById('newFieldDesc').value.trim();
+      if (!key) {
+        alert("Please enter a field key/label.");
+        return;
+      }
+
+      // Check if already exists
+      const existing = rawProfileData.entries.find(x => x.label === key);
+      if (existing) {
+        existing.value = val;
+        if (desc) existing.description = desc;
+      } else {
+        rawProfileData.entries.push({ label: key, value: val, description: desc });
+      }
+
+      closeAddFieldModal();
+      document.getElementById('rawJsonTextarea').value = JSON.stringify(rawProfileData.entries, null, 2);
+      renderProfileForm(rawProfileData.entries);
+      showToast(`Field '${key}' added to profile.`);
+    }
+
+    function removeProfileField(idx) {
+      if (idx >= 0 && idx < rawProfileData.entries.length) {
+        const label = rawProfileData.entries[idx].label;
+        if (confirm(`Remove field '${label}' from candidate profile?`)) {
+          rawProfileData.entries.splice(idx, 1);
+          document.getElementById('rawJsonTextarea').value = JSON.stringify(rawProfileData.entries, null, 2);
+          renderProfileForm(rawProfileData.entries);
+          showToast(`Field '${label}' removed.`);
+        }
+      }
+    }
+
+    async function saveProfileChanges() {
+      if (isRawJsonMode) {
+        if (!validateRawJson()) {
+          alert("Please resolve JSON syntax errors before saving.");
+          return;
+        }
+      }
+
+      const saveBtn = document.getElementById('saveProfileBtn');
+      saveBtn.disabled = true;
+      saveBtn.innerText = "Saving...";
+
+      try {
+        const res = await fetch('/api/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entries: rawProfileData.entries })
+        });
+
+        if (res.ok) {
+          const resData = await res.json();
+          showToast(`Candidate Profile saved successfully (${resData.total_fields} fields)!`);
+          fetchProfile();
+        } else {
+          const err = await res.json();
+          alert("Error saving profile: " + (err.detail || "Server error"));
+        }
+      } catch (err) {
+        alert("Network error: " + err);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.innerText = "Save Changes";
+      }
+    }
+
+    // Initial Load & Auto-poll
     fetchTasks();
-    setInterval(fetchTasks, 3000);
+    fetchProfile();
+    setInterval(() => {
+      if (currentView === 'tasks') fetchTasks();
+    }, 3000);
   </script>
 </body>
 </html>

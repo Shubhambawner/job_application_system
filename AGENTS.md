@@ -6,10 +6,10 @@ This repository contains an autonomous job application system powered by Antigra
 All Playwright tools are pre-declared. NEVER call `list_dir`, `view_file`, or search for schema files in `mcp/` directories. Call these tools directly:
 - `call_mcp_tool(ServerName="playwright", ToolName="browser_navigate", Arguments={"url": "<URL>"})`
 - `call_mcp_tool(ServerName="playwright", ToolName="browser_snapshot", Arguments={})` -> returns ARIA accessibility tree
-- `call_mcp_tool(ServerName="playwright", ToolName="browser_click", Arguments={"selector": "<SELECTOR_OR_REF>"})`
-- `call_mcp_tool(ServerName="playwright", ToolName="browser_fill_form", Arguments={"selector": "<SELECTOR_OR_REF>", "value": "<TEXT>"})`
-- `call_mcp_tool(ServerName="playwright", ToolName="browser_type", Arguments={"text": "<TEXT>"})`
-- `call_mcp_tool(ServerName="playwright", ToolName="browser_select_option", Arguments={"selector": "<SELECTOR_OR_REF>", "values": ["<VALUE>"]})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_click", Arguments={"target": "<SELECTOR_OR_REF>"})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_type", Arguments={"target": "<SELECTOR_OR_REF>", "text": "<TEXT>"})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_fill_form", Arguments={"fields": [{"name": "<FIELD_LABEL>", "target": "<SELECTOR_OR_REF>", "type": "textbox", "value": "<TEXT>"}]})`
+- `call_mcp_tool(ServerName="playwright", ToolName="browser_select_option", Arguments={"target": "<SELECTOR_OR_REF>", "values": ["<VALUE>"]})`
 - `call_mcp_tool(ServerName="playwright", ToolName="browser_file_upload", Arguments={"paths": ["<ABSOLUTE_FILE_PATH>"]})`
 - `call_mcp_tool(ServerName="playwright", ToolName="browser_take_screenshot", Arguments={"path": "<ABSOLUTE_PATH_TO_PNG>", "fullPage": true})`
 - `call_mcp_tool(ServerName="playwright", ToolName="browser_resize", Arguments={"width": 1280, "height": 900})`

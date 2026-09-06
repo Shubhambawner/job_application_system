@@ -32,7 +32,8 @@ class ApplicationTaskQueue:
         job_url: str,
         mode: str = "test",
         profile_override: Optional[Dict[str, Any]] = None,
-        resume_url: Optional[str] = None
+        resume_url: Optional[str] = None,
+        model: Optional[str] = None
     ) -> str:
         """Immediately enqueues a job application task and returns its task_id."""
         task_id = f"task_{int(time.time() * 1000)}"
@@ -68,9 +69,10 @@ class ApplicationTaskQueue:
             "job_url": job_url,
             "mode": normalized_mode,
             "profile_override": profile,
-            "resume_url": resume_url
+            "resume_url": resume_url,
+            "model": model
         })
-        logger.info("Enqueued task %s for %s (%s mode, resume: %s)", task_id, job_url, normalized_mode, resume_url or "default")
+        logger.info("Enqueued task %s for %s (%s mode, model: %s, resume: %s)", task_id, job_url, normalized_mode, model or "adaptive", resume_url or "default")
         return task_id
 
     def get_active_task(self) -> Optional[Dict[str, Any]]:
@@ -112,13 +114,18 @@ class ApplicationTaskQueue:
 
                 # Execute application run
                 try:
-                    self.runner.run_application(
+                    task_res = self.runner.run_application(
                         job_url=job_url,
                         profile_override=profile_override,
                         test_mode=test_mode,
-                        task_id=task_id
+                        task_id=task_id,
+                        model=item.get("model")
                     )
-                    self.db.complete_queued_task(task_id=task_id, status="COMPLETED")
+                    final_status = task_res.get("status", "COMPLETED")
+                    if final_status.startswith("BLOCKED_") or final_status in ["FAILED", "ERROR", "TIMEOUT", "INTERRUPTED"]:
+                        self.db.complete_queued_task(task_id=task_id, status=final_status, error_message=task_res.get("summary", "")[:500])
+                    else:
+                        self.db.complete_queued_task(task_id=task_id, status="COMPLETED")
                 except Exception as exec_err:
                     logger.error("Error executing task %s: %s", task_id, exec_err, exc_info=True)
                     self.db.update_task_progress(

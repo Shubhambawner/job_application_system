@@ -324,3 +324,45 @@ class SupabaseJobDatabase:
             return reclaimed
 
         return self._call_supabase(op, lambda: 0)
+
+    # ── Candidate Profile CRUD ──────────────────────────────────────────────
+
+    def get_profile(self) -> list:
+        """Returns all profile entries from Supabase; falls back to SQLite."""
+        def op():
+            res = self.client.table("candidate_profile").select("key, value, description").order("id").execute()
+            return [{"label": r["key"], "value": r["value"], "description": r.get("description", "")}
+                    for r in (res.data or [])]
+
+        result = self._call_supabase(op, lambda: self.sqlite_fallback.get_profile())
+        if not result:
+            result = self.sqlite_fallback.get_profile()
+        return result
+
+    def save_profile(self, entries: list) -> int:
+        """Upserts profile entries to both Supabase and SQLite."""
+        now = datetime.now(timezone.utc).isoformat()
+        # Always write to SQLite
+        count = self.sqlite_fallback.save_profile(entries)
+
+        def op():
+            rows = [
+                {
+                    "key": e.get("label") or e.get("key"),
+                    "value": e.get("value", ""),
+                    "description": e.get("description", ""),
+                    "updated_at": now
+                }
+                for e in entries if (e.get("label") or e.get("key"))
+            ]
+            if rows:
+                self.client.table("candidate_profile").upsert(rows, on_conflict="key").execute()
+
+        self._call_supabase(op, lambda: None)
+        return count
+
+    def get_profile_flat(self) -> dict:
+        """Returns a flat {key: value} dict for all profile fields."""
+        entries = self.get_profile()
+        return {e["label"]: e["value"] for e in entries}
+
