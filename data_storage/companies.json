@@ -1,0 +1,37 @@
+{
+  "hewlett packard enterprise": {
+    "name": "Hewlett Packard Enterprise",
+    "url": "https://www.linkedin.com/company/hewlett-packard-enterprise/life/",
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4E0BAQG3eeRIFGMG9g/company-logo_100_100/B4EZdkxlEZH0AU-/0/1749742408362/hewlett_packard_enterprise_logo?e=1790208000&v=beta&t=4D-aJEtvzV-TA6vFYOlpqWw-W6nwf4-9yfE9F-kyWSE",
+    "updated_at": "2026-09-06T18:56:23.550688"
+  },
+  "apple": {
+    "name": "Apple",
+    "url": "https://www.linkedin.com/company/apple/life/",
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/C560BAQHdAaarsO-eyA/company-logo_100_100/company-logo_100_100/0/1630637844948/apple_logo?e=1790208000&v=beta&t=utdP1Kqc2WBFM1vbKAUq8BiC2nwb7qi6PgjkgS-Pmrs",
+    "updated_at": "2026-09-06T18:56:32.980309"
+  },
+  "quietspark": {
+    "name": "QuietSpark",
+    "url": "https://www.linkedin.com/company/quietsparktech/life/",
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQFgi380vpCFyA/company-logo_100_100/B56aAb0OTDHAAI-/0/1787173070337/quietsparktech_logo?e=1790208000&v=beta&t=6JOSZh6n4pSi2EEbFxTDYcrFNYOSz_qYotvRAHhTpaQ",
+    "updated_at": "2026-09-06T19:15:44.173690"
+  },
+  "microsoft": {
+    "name": "Microsoft",
+    "url": "https://www.linkedin.com/company/microsoft/life/",
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQH32RJQCl3dDQ/company-logo_100_100/B56ZYQ0mrGGoAU-/0/1744038948046/microsoft_logo?e=1790208000&v=beta&t=dAADbgqityodwHPHBsggZxskmPpDicR6bNa7zWFkK4E",
+    "updated_at": "2026-09-06T19:15:53.865506"
+  },
+  "kpmg india": {
+    "name": "KPMG India",
+    "url": "https://www.linkedin.com/company/kpmgindia/life/",
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4D0BAQHIpYzIxl3Tzw/company-logo_100_100/company-logo_100_100/0/1725976856949/kpmgindia_logo?e=1790208000&v=beta&t=-X-zfR1l7cYuT_3chRljK_us_dtluu3ioRZc19e9CpI",
+    "updated_at": "2026-09-06T19:47:59.319260"
+  }
+}

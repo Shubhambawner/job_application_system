@@ -1,0 +1,27 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment variables & local secrets
+.env
+.env.*
+.env.local
+
+# Browser automation profiles & runtime cache
+.browser_profile/
+.browser_profile_*/
+.playwright-mcp/
+
+# Debug artifacts & screenshots
+*.png
+*.jpg
+*.jpeg
+*.log
+scripts/debug/*.png
+
+# OS & Editor files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

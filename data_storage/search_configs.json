@@ -1,0 +1,18 @@
+{
+  "configs": [
+    {
+      "id": "linkedin-genai-backend-india",
+      "name": "LinkedIn GenAI & Backend SDE (India)",
+      "source": "linkedin",
+      "search_url": "https://www.linkedin.com/jobs/search-results/?keywords=GenAI%20engineer%20OR%20backend%20engineer%20OR%20SDE2%20OR%20SDE",
+      "poll_interval_minutes": 60,
+      "max_pages": 1,
+      "auto_enrich": true,
+      "max_enrich_per_run": 1,
+      "enabled": true,
+      "last_polled_at": "2026-09-07T03:16:24.796446",
+      "total_jobs_scraped": 25
+    }
+  ],
+  "updated_at": "2026-09-07T03:16:24.797044"
+}

@@ -1,0 +1,300 @@
+/**
+ * detail_scraper.js
+ * Comprehensive client-side extraction script for LinkedIn Job Detail Pages.
+ *
+ * Extracts:
+ * 1. Company Information (name, logo, profile/life URL)
+ * 2. Job Core Details (id, title, location, work_type, employment_type, posted_time, applicant_count)
+ * 3. Application Flow:
+ *    - easyApply boolean
+ *    - Clean external apply URL (unwrapping safety redirects if present)
+ * 4. JRD (Job Role Description):
+ *    - Full text, HTML snapshot, detected sections
+ * 5. Hiring Team & Contacts:
+ *    - Job posters and related people to reach out to
+ *    - Profile URL, name, title/headline
+ *    - Agency detection heuristics (flags if recruiter is from a staffing agency vs direct company)
+ * 6. Similar Jobs Recommendations
+ */
+
+(() => {
+  const normText = el => el?.innerText?.replace(/\s+/g, " ").trim() || null;
+
+  // 1. Expand hidden/truncated job description if button exists
+  try {
+    const expandBtn = document.querySelector('[data-testid="expandable-text-button"], button[aria-label*="more"], button[aria-label*="More"]');
+    if (expandBtn && expandBtn.offsetParent !== null) {
+      expandBtn.click();
+    }
+  } catch (e) {
+    // Ignore click errors
+  }
+
+  // 2. Job ID
+  let jobId = null;
+  const urlMatch = window.location.href.match(/currentJobId=(\d+)/) || window.location.href.match(/\/jobs\/view\/(\d+)/);
+  if (urlMatch) {
+    jobId = urlMatch[1];
+  }
+  if (!jobId) {
+    const banner = document.querySelector('[id^="JobDetails_ManageJobBanner_"]');
+    if (banner) {
+      const m = banner.id.match(/\d+/);
+      if (m) jobId = m[0];
+    }
+  }
+
+  // 3. Title
+  let title = null;
+  const titleSelectors = [
+    'h1',
+    'h2.job-details-jobs-unified-top-card__job-title',
+    'div[componentkey*="jobseeker"] h1',
+    'p._3519784e.e40720c3'
+  ];
+  for (const sel of titleSelectors) {
+    const el = document.querySelector(sel);
+    const t = normText(el);
+    if (t && !t.includes("Activate Premium") && t.length > 2 && t.length < 150) {
+      title = t.replace(/\s*\(Verified job\)\s*/g, "").trim();
+      break;
+    }
+  }
+  if (!title) {
+    const docTitle = document.title.split("|")[0]?.trim();
+    if (docTitle && !docTitle.toLowerCase().includes("linkedin")) {
+      title = docTitle;
+    }
+  }
+
+  // 4. Company Info
+  let companyName = null;
+  let companyUrl = null;
+  let companyLogo = null;
+  const companyLink = document.querySelector('a[href*="/company/"]');
+  if (companyLink) {
+    companyUrl = companyLink.href.split("?")[0];
+    companyName = normText(companyLink) || companyLink.getAttribute("aria-label")?.replace(/^Company,?\s*/i, "")?.replace(/\.$/, "")?.trim();
+  }
+  const logoImg = document.querySelector('img[alt*="Company logo"], img[src*="company-logo"]');
+  if (logoImg) {
+    companyLogo = logoImg.src;
+    if (!companyName && logoImg.alt) {
+      companyName = logoImg.alt.replace(/^Company logo for,?\s*/i, "").replace(/\.$/, "").trim();
+    }
+  }
+
+  // 5. Metadata: Location, Posted Time, Applicants, Workplace Type, Employment Type
+  let location = null;
+  let postedTime = null;
+  let applicantCount = null;
+  let workplaceType = "Unknown"; // On-site, Hybrid, Remote
+  let employmentType = null;     // Full-time, Contract, Part-time, Internship
+
+  const metaParagraphs = [...document.querySelectorAll('p, span')].map(normText).filter(Boolean);
+
+  for (const t of metaParagraphs) {
+    if (!location && /^[A-Z][a-zA-Z\s]+,\s*[A-Z][a-zA-Z\s]+,\s*[A-Z][a-zA-Z\s]+/.test(t) && !t.includes("Skip")) {
+      location = t.split("·")[0].trim();
+    }
+    if (!postedTime) {
+      const match = t.match(/(\d+\s+(?:minute|minutes|hour|hours|day|days|week|weeks|month|months|year|years)\s+ago)/i);
+      if (match) postedTime = match[1];
+    }
+    if (!applicantCount) {
+      const match = t.match(/([\d+]+|\bOver\s+\d+)\s+applicants?/i);
+      if (match) applicantCount = match[0];
+    }
+  }
+
+  const bodyText = document.body.innerText;
+  if (/\bRemote\b/i.test(bodyText) && !/\bNon-Remote\b/i.test(bodyText)) {
+    const remoteEl = [...document.querySelectorAll('span, a')].find(el => normText(el) === 'Remote');
+    if (remoteEl) workplaceType = 'Remote';
+  }
+  if (/\bHybrid\b/i.test(bodyText)) {
+    const hybridEl = [...document.querySelectorAll('span, a')].find(el => normText(el) === 'Hybrid');
+    if (hybridEl) workplaceType = 'Hybrid';
+  }
+  if (/\bOn-site\b/i.test(bodyText)) {
+    const onsiteEl = [...document.querySelectorAll('span, a')].find(el => normText(el) === 'On-site');
+    if (onsiteEl) workplaceType = 'On-site';
+  }
+
+  if (/\bFull-time\b/i.test(bodyText)) employmentType = 'Full-time';
+  else if (/\bContract\b/i.test(bodyText)) employmentType = 'Contract';
+  else if (/\bPart-time\b/i.test(bodyText)) employmentType = 'Part-time';
+  else if (/\bInternship\b/i.test(bodyText)) employmentType = 'Internship';
+
+  // 6. Application Flow (Easy Apply vs External Apply Link)
+  let easyApply = false;
+  let rawApplyUrl = null;
+  let cleanApplyUrl = null;
+
+  const easyApplyEl = document.querySelector('a[aria-label*="Easy Apply"], button[aria-label*="Easy Apply"], a[href*="/apply/"]');
+  if (easyApplyEl) {
+    easyApply = true;
+    cleanApplyUrl = window.location.href.split("?")[0];
+  } else {
+    const extApplyLink = document.querySelector('a[href*="/safety/go/"], a[href*="apply"], a[data-tracking-control-name*="apply"]');
+    if (extApplyLink) {
+      rawApplyUrl = extApplyLink.href;
+      try {
+        const u = new URL(rawApplyUrl);
+        const redirectParam = u.searchParams.get("url");
+        if (redirectParam) {
+          cleanApplyUrl = decodeURIComponent(redirectParam);
+        } else {
+          cleanApplyUrl = rawApplyUrl;
+        }
+      } catch (e) {
+        cleanApplyUrl = rawApplyUrl;
+      }
+    }
+  }
+
+  // 7. JRD (Job Role Description)
+  let jrdText = null;
+  let jrdHtml = null;
+  const descEl = document.querySelector('[data-testid="expandable-text-box"], [id*="AboutTheJob"], .job-details-jobs-unified-top-card__description, .jobs-description__content');
+  if (descEl) {
+    jrdText = normText(descEl);
+    jrdHtml = descEl.innerHTML;
+  } else {
+    const headings = [...document.querySelectorAll('h2, h3')];
+    const aboutHeader = headings.find(h => /^About the job/i.test(normText(h)));
+    if (aboutHeader && aboutHeader.parentElement) {
+      jrdText = normText(aboutHeader.parentElement);
+      jrdHtml = aboutHeader.parentElement.innerHTML;
+    }
+  }
+
+  // 8. Hiring Team & Contacts (Recruiters, HRs, Job Posters)
+  const contacts = [];
+  const processedProfileUrls = new Set();
+
+  const parseRecruiterCard = (containerEl, roleType) => {
+    if (!containerEl) return;
+    const profileLink = containerEl.querySelector('a[href*="/in/"]');
+    if (!profileLink) return;
+    const profileUrl = profileLink.href.split("?")[0];
+    if (processedProfileUrls.has(profileUrl)) return;
+    processedProfileUrls.add(profileUrl);
+
+    let personName = null;
+    let headline = null;
+
+    const imgEl = containerEl.querySelector('img[src*="profile-displayphoto"], img[src*="shrink"]');
+    const avatarUrl = imgEl?.src || null;
+
+    const textPieces = [...containerEl.querySelectorAll('p, span')]
+      .map(normText)
+      .filter(t => t && !t.includes("Connect") && !t.includes("Message") && !t.startsWith("•"));
+
+    if (textPieces.length > 0) {
+      personName = textPieces[0].replace(/•.*/, "").trim();
+      headline = textPieces.slice(1).join(" | ");
+    }
+
+    const agencyKeywords = [
+      /\bstaffing\b/i, /\brecruitment agency\b/i, /\bsearch partners\b/i,
+      /\btalent solutions\b/i, /\bconsulting\b/i, /\bheadhunter\b/i,
+      /\bhiring on behalf of\b/i, /\bsourcing for\b/i, /\brandstad\b/i,
+      /\bmichael page\b/i, /\brobert walters\b/i, /\bteksystems\b/i, /\badecco\b/i
+    ];
+    const isAgency = agencyKeywords.some(kw => kw.test(headline || ""));
+
+    contacts.push({
+      name: personName,
+      profileUrl: profileUrl,
+      headline: headline,
+      avatarUrl: avatarUrl,
+      roleInJob: roleType,
+      isAgencyHeuristic: isAgency,
+      agencyNameGuess: isAgency ? (headline?.match(/(?:at|@)\s*([A-Za-z0-9\s]+)/i)?.[1] || null) : null
+    });
+  };
+
+  const hiringHeaders = [...document.querySelectorAll('p, h2, h3')].filter(el => /Meet the hiring team/i.test(normText(el)));
+  hiringHeaders.forEach(h => {
+    let parent = h.parentElement;
+    for (let i = 0; i < 4; i++) {
+      if (!parent) break;
+      const links = parent.querySelectorAll('a[href*="/in/"]');
+      if (links.length > 0) {
+        links.forEach(l => parseRecruiterCard(l.closest('div'), 'job_poster'));
+        break;
+      }
+      parent = parent.parentElement;
+    }
+  });
+
+  const reachOutHeaders = [...document.querySelectorAll('p, h2, h3')].filter(el => /People you can reach out to/i.test(normText(el)));
+  reachOutHeaders.forEach(h => {
+    let parent = h.parentElement;
+    for (let i = 0; i < 4; i++) {
+      if (!parent) break;
+      const links = parent.querySelectorAll('a[href*="/in/"]');
+      if (links.length > 0) {
+        links.forEach(l => parseRecruiterCard(l.closest('div'), 'people_to_reach_out'));
+        break;
+      }
+      parent = parent.parentElement;
+    }
+  });
+
+  if (contacts.length === 0) {
+    const allProfileLinks = document.querySelectorAll('a[href*="/in/"]');
+    allProfileLinks.forEach(link => {
+      const card = link.closest('div') || link;
+      parseRecruiterCard(card, 'inferred_contact');
+    });
+  }
+
+  // 9. Similar Jobs Recommendations
+  const similarJobs = [];
+  const similarLinks = document.querySelectorAll('a[href*="currentJobId="], a[href*="/jobs/view/"]');
+  const seenSimilar = new Set();
+  similarLinks.forEach(a => {
+    const m = a.href.match(/currentJobId=(\d+)/) || a.href.match(/\/jobs\/view\/(\d+)/);
+    if (m && m[1] !== jobId && !seenSimilar.has(m[1])) {
+      seenSimilar.add(m[1]);
+      const card = a.closest('li') || a;
+      similarJobs.push({
+        jobId: m[1],
+        url: `https://www.linkedin.com/jobs/view/${m[1]}/`,
+        text: normText(card)
+      });
+    }
+  });
+
+  const payload = {
+    jobId,
+    title,
+    company: {
+      name: companyName,
+      url: companyUrl,
+      logo: companyLogo
+    },
+    location,
+    workplaceType,
+    employmentType,
+    postedTime,
+    applicantCount,
+    application: {
+      easyApply,
+      rawApplyUrl,
+      cleanApplyUrl: cleanApplyUrl || (jobId ? `https://www.linkedin.com/jobs/view/${jobId}/` : null)
+    },
+    jrd: {
+      text: jrdText,
+      hasHtml: Boolean(jrdHtml)
+    },
+    contacts,
+    similarJobsCount: similarJobs.length,
+    similarJobs: similarJobs.slice(0, 10),
+    extractedAt: new Date().toISOString()
+  };
+
+  return payload;
+})();
