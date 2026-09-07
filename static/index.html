@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job Application Ecosystem — Central Command</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 50: '#f0fdf4', 500: '#22c55e', 600: '#16a34a' },
+            slate: { 850: '#151f32', 900: '#0b1329', 950: '#060a17' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .tab-btn.active { border-bottom: 2px solid #38bdf8; color: #38bdf8; font-weight: 600; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="bg-slate-900 border-b border-slate-800 px-6 py-4 flex justify-between items-center sticky top-0 z-50">
+    <div class="flex items-center space-x-3">
+      <div class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-500/40 flex items-center justify-center font-bold text-sky-400">
+        🚀
+      </div>
+      <div>
+        <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
+          Autonomous Job Application System
+          <span class="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">
+            7 Agents Live
+          </span>
+        </h1>
+        <p class="text-xs text-slate-400">Supabase Persistent State &bull; Multi-Engine Automation</p>
+      </div>
+    </div>
+    <div class="flex items-center space-x-3">
+      <button onclick="loadAllData()" class="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+        Refresh
+      </button>
+      <div class="flex items-center space-x-2 text-xs text-slate-400 border-l border-slate-800 pl-3">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span>CDP: 9222 (App) / 9223 (Search)</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <div class="bg-slate-900 border-b border-slate-800 px-6">
+    <nav class="flex space-x-8 text-sm text-slate-400">
+      <button onclick="switchTab('overview')" id="tab-overview" class="tab-btn active py-3">Pipeline Overview</button>
+      <button onclick="switchTab('jobs')" id="tab-jobs" class="tab-btn py-3">Job Postings & Filtering</button>
+      <button onclick="switchTab('contacts')" id="tab-contacts" class="tab-btn py-3">Recruiters & Emails</button>
+      <button onclick="switchTab('resumes')" id="tab-resumes" class="tab-btn py-3">Tailored Resumes</button>
+      <button onclick="switchTab('outreach')" id="tab-outreach" class="tab-btn py-3">Cold Outreach Drafts</button>
+      <button onclick="switchTab('applications')" id="tab-applications" class="tab-btn py-3">Application Tasks</button>
+    </nav>
+  </div>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6">
+
+    <!-- 1. Pipeline Overview Tab -->
+    <div id="view-overview" class="space-y-6">
+      <!-- Metric Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm">
+          <div class="text-xs text-slate-400 font-medium">Total Ingested Jobs</div>
+          <div class="text-2xl font-bold text-white mt-1" id="stat-total-jobs">-</div>
+          <div class="text-xs text-slate-500 mt-2 flex justify-between">
+            <span class="text-emerald-400 font-semibold" id="stat-approved-jobs">- Approved</span>
+            <span class="text-rose-400" id="stat-rejected-jobs">- Rejected</span>
+          </div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm">
+          <div class="text-xs text-slate-400 font-medium">Recruiter Contacts</div>
+          <div class="text-2xl font-bold text-white mt-1" id="stat-total-contacts">-</div>
+          <div class="text-xs text-slate-500 mt-2 flex justify-between">
+            <span class="text-sky-400 font-semibold" id="stat-contacts-email">- With Email</span>
+            <span>Cascading Finder</span>
+          </div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm">
+          <div class="text-xs text-slate-400 font-medium">Specialized Resumes</div>
+          <div class="text-2xl font-bold text-white mt-1" id="stat-tailored-resumes">-</div>
+          <div class="text-xs text-slate-500 mt-2">GenAI / BE / FullStack ATS PDF</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm">
+          <div class="text-xs text-slate-400 font-medium">Cold Outreach Drafts</div>
+          <div class="text-2xl font-bold text-white mt-1" id="stat-cold-drafts">-</div>
+          <div class="text-xs text-slate-500 mt-2">Gmail AppScript / Abstract Layer</div>
+        </div>
+      </div>
+
+      <!-- Pipeline Funnel Visualization -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-6">
+        <h2 class="text-base font-semibold text-white mb-4">Autonomous End-to-End Pipeline Funnel</h2>
+        <div class="grid grid-cols-6 gap-2 text-center text-xs">
+          <div class="bg-slate-850 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400 font-medium mb-1">1. Scraped</div>
+            <div class="text-xl font-bold text-sky-400" id="funnel-scraped">0</div>
+            <div class="text-[10px] text-slate-500 mt-1">LinkedIn & Sources</div>
+          </div>
+          <div class="bg-slate-850 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400 font-medium mb-1">2. Filtered YES</div>
+            <div class="text-xl font-bold text-emerald-400" id="funnel-filtered">0</div>
+            <div class="text-[10px] text-slate-500 mt-1">&le;3 YOE &bull; Tier 1 / 35L</div>
+          </div>
+          <div class="bg-slate-850 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400 font-medium mb-1">3. Enriched</div>
+            <div class="text-xl font-bold text-purple-400" id="funnel-enriched">0</div>
+            <div class="text-[10px] text-slate-500 mt-1">Recruiter & Emails</div>
+          </div>
+          <div class="bg-slate-850 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400 font-medium mb-1">4. Tailored</div>
+            <div class="text-xl font-bold text-amber-400" id="funnel-tailored">0</div>
+            <div class="text-[10px] text-slate-500 mt-1">Bracket ATS PDF</div>
+          </div>
+          <div class="bg-slate-850 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400 font-medium mb-1">5. Cold Drafts</div>
+            <div class="text-xl font-bold text-pink-400" id="funnel-drafted">0</div>
+            <div class="text-[10px] text-slate-500 mt-1">Gmail Drafts + PDF</div>
+          </div>
+          <div class="bg-slate-850 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400 font-medium mb-1">6. Applied</div>
+            <div class="text-xl font-bold text-blue-400" id="funnel-applied">0</div>
+            <div class="text-[10px] text-slate-500 mt-1">CDP 9222 Form Fill</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Job Postings Tab -->
+    <div id="view-jobs" class="hidden space-y-4">
+      <div class="flex justify-between items-center">
+        <h2 class="text-base font-semibold text-white">Job Postings Registry</h2>
+        <div class="flex gap-2">
+          <button onclick="filterJobsTable('ALL')" class="px-3 py-1 bg-slate-800 text-xs rounded hover:bg-slate-700">All</button>
+          <button onclick="filterJobsTable('YES')" class="px-3 py-1 bg-emerald-950 text-emerald-400 border border-emerald-800 text-xs rounded">Approved (YES)</button>
+          <button onclick="filterJobsTable('NO')" class="px-3 py-1 bg-rose-950 text-rose-400 border border-rose-800 text-xs rounded">Rejected (NO)</button>
+        </div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        <table class="w-full text-left text-xs text-slate-300">
+          <thead class="bg-slate-850 text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="p-3">Company & Title</th>
+              <th class="p-3">Decision</th>
+              <th class="p-3">Reason</th>
+              <th class="p-3">Enriched</th>
+              <th class="p-3">Resume</th>
+              <th class="p-3">Cold Mail</th>
+              <th class="p-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="jobs-table-body" class="divide-y divide-slate-800">
+            <tr><td colspan="7" class="p-4 text-center text-slate-500">Loading job postings...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 3. Contacts & Recruiters Tab -->
+    <div id="view-contacts" class="hidden space-y-4">
+      <h2 class="text-base font-semibold text-white">Recruiter & HR Contact Directory</h2>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        <table class="w-full text-left text-xs text-slate-300">
+          <thead class="bg-slate-850 text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="p-3">Name</th>
+              <th class="p-3">Company</th>
+              <th class="p-3">Headline</th>
+              <th class="p-3">Email Address</th>
+              <th class="p-3">LinkedIn</th>
+            </tr>
+          </thead>
+          <tbody id="contacts-table-body" class="divide-y divide-slate-800">
+            <tr><td colspan="5" class="p-4 text-center text-slate-500">Loading contacts...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 4. Tailored Resumes Tab -->
+    <div id="view-resumes" class="hidden space-y-4">
+      <h2 class="text-base font-semibold text-white">Specialized ATS Resume Artifacts</h2>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        <table class="w-full text-left text-xs text-slate-300">
+          <thead class="bg-slate-850 text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="p-3">Company</th>
+              <th class="p-3">Role</th>
+              <th class="p-3">Archetype</th>
+              <th class="p-3">PDF Artifact</th>
+              <th class="p-3">Created At</th>
+            </tr>
+          </thead>
+          <tbody id="resumes-table-body" class="divide-y divide-slate-800">
+            <tr><td colspan="5" class="p-4 text-center text-slate-500">Loading tailored resumes...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 5. Cold Outreach Drafts Tab -->
+    <div id="view-outreach" class="hidden space-y-4">
+      <h2 class="text-base font-semibold text-white">Generated Cold Email Outreach Drafts</h2>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        <table class="w-full text-left text-xs text-slate-300">
+          <thead class="bg-slate-850 text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="p-3">Recipient</th>
+              <th class="p-3">Subject</th>
+              <th class="p-3">Draft ID</th>
+              <th class="p-3">Status</th>
+              <th class="p-3">Created At</th>
+            </tr>
+          </thead>
+          <tbody id="outreach-table-body" class="divide-y divide-slate-800">
+            <tr><td colspan="5" class="p-4 text-center text-slate-500">Loading drafts...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 6. Application Tasks Tab -->
+    <div id="view-applications" class="hidden space-y-4">
+      <h2 class="text-base font-semibold text-white">Autonomous Application Execution Tasks</h2>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        <table class="w-full text-left text-xs text-slate-300">
+          <thead class="bg-slate-850 text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="p-3">Task ID</th>
+              <th class="p-3">Target URL</th>
+              <th class="p-3">Status</th>
+              <th class="p-3">Engine & Model</th>
+              <th class="p-3">Duration</th>
+              <th class="p-3">Cost ($)</th>
+            </tr>
+          </thead>
+          <tbody id="tasks-table-body" class="divide-y divide-slate-800">
+            <tr><td colspan="6" class="p-4 text-center text-slate-500">Loading tasks...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- JavaScript logic -->
+  <script>
+    let allJobs = [];
+
+    function switchTab(tabId) {
+      const tabs = ['overview', 'jobs', 'contacts', 'resumes', 'outreach', 'applications'];
+      tabs.forEach(t => {
+        document.getElementById(`view-${t}`).classList.add('hidden');
+        document.getElementById(`tab-${t}`).classList.remove('active');
+      });
+      document.getElementById(`view-${tabId}`).classList.remove('hidden');
+      document.getElementById(`tab-${tabId}`).classList.add('active');
+    }
+
+    async function loadAllData() {
+      try {
+        const statsRes = await fetch('/api/stats');
+        const stats = await statsRes.json();
+        if (!stats.error) {
+          document.getElementById('stat-total-jobs').innerText = stats.jobs.total;
+          document.getElementById('stat-approved-jobs').innerText = `${stats.jobs.approved_yes} Approved`;
+          document.getElementById('stat-rejected-jobs').innerText = `${stats.jobs.rejected_no} Rejected`;
+          document.getElementById('stat-total-contacts').innerText = stats.contacts.total;
+          document.getElementById('stat-contacts-email').innerText = `${stats.contacts.with_email} With Email`;
+          document.getElementById('stat-tailored-resumes').innerText = stats.jobs.resumes_tailored;
+          document.getElementById('stat-cold-drafts').innerText = stats.jobs.cold_drafts_created;
+
+          // Funnel
+          document.getElementById('funnel-scraped').innerText = stats.jobs.total;
+          document.getElementById('funnel-filtered').innerText = stats.jobs.approved_yes;
+          document.getElementById('funnel-enriched').innerText = stats.jobs.enriched;
+          document.getElementById('funnel-tailored').innerText = stats.jobs.resumes_tailored;
+          document.getElementById('funnel-drafted').innerText = stats.jobs.cold_drafts_created;
+          document.getElementById('funnel-applied').innerText = stats.applications.submitted + stats.applications.ready_for_review;
+        }
+
+        // Jobs
+        const jobsRes = await fetch('/api/jobs');
+        allJobs = await jobsRes.json();
+        renderJobs(allJobs);
+
+        // Contacts
+        const contactsRes = await fetch('/api/contacts');
+        const contacts = await contactsRes.json();
+        renderContacts(contacts);
+
+        // Resumes
+        const resumesRes = await fetch('/api/tailored-resumes');
+        const resumes = await resumesRes.json();
+        renderResumes(resumes);
+
+        // Outreach
+        const draftsRes = await fetch('/api/cold-drafts');
+        const drafts = await draftsRes.json();
+        renderDrafts(drafts);
+
+        // Tasks
+        const tasksRes = await fetch('/api/application-tasks');
+        const tasks = await tasksRes.json();
+        renderTasks(tasks);
+
+      } catch (err) {
+        console.error("Error loading dashboard data:", err);
+      }
+    }
+
+    function renderJobs(jobs) {
+      const tbody = document.getElementById('jobs-table-body');
+      if (!jobs.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-slate-500">No job postings found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = jobs.map(j => {
+        const comp = j.companies ? j.companies.name : 'Unknown';
+        const dec = j.decision || 'PENDING';
+        const decClass = dec === 'YES' ? 'text-emerald-400 bg-emerald-950/60 border border-emerald-800' : (dec === 'NO' ? 'text-rose-400 bg-rose-950/60 border border-rose-800' : 'text-slate-400 bg-slate-800');
+        return `
+          <tr class="hover:bg-slate-850/50">
+            <td class="p-3">
+              <div class="font-semibold text-white">${comp}</div>
+              <div class="text-[11px] text-slate-400">${j.title}</div>
+            </td>
+            <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${decClass}">${dec}</span></td>
+            <td class="p-3 text-slate-400 text-[11px]">${j.decision_reason || '-'}</td>
+            <td class="p-3">${j.is_enriched ? '<span class="text-emerald-400">&check; Enriched</span>' : '<span class="text-slate-500">-</span>'}</td>
+            <td class="p-3">${j.resume_tailored ? '<span class="text-sky-400">&check; Tailored</span>' : '<span class="text-slate-500">-</span>'}</td>
+            <td class="p-3">${j.cold_mail_drafted ? '<span class="text-purple-400">&check; Drafted</span>' : '<span class="text-slate-500">-</span>'}</td>
+            <td class="p-3 text-right">
+              <a href="${j.apply_url || '#'}" target="_blank" class="text-sky-400 hover:underline text-[11px]">Apply Link &rarr;</a>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function filterJobsTable(type) {
+      if (type === 'ALL') renderJobs(allJobs);
+      else renderJobs(allJobs.filter(j => j.decision === type));
+    }
+
+    function renderContacts(contacts) {
+      const tbody = document.getElementById('contacts-table-body');
+      if (!contacts.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-500">No contacts found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = contacts.map(c => `
+        <tr class="hover:bg-slate-850/50">
+          <td class="p-3 font-medium text-white">${c.name || 'Unnamed'}</td>
+          <td class="p-3 text-slate-400">${c.companies ? c.companies.name : '-'}</td>
+          <td class="p-3 text-slate-400 text-[11px]">${c.headline || '-'}</td>
+          <td class="p-3 font-mono text-emerald-400">${c.email || '<span class="text-slate-600">None found</span>'}</td>
+          <td class="p-3">${c.linkedin_url ? `<a href="${c.linkedin_url}" target="_blank" class="text-sky-400 hover:underline">Profile &rarr;</a>` : '-'}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderResumes(resumes) {
+      const tbody = document.getElementById('resumes-table-body');
+      if (!resumes.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-500">No tailored resumes generated yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = resumes.map(r => `
+        <tr class="hover:bg-slate-850/50">
+          <td class="p-3 font-medium text-white">${r.company_name}</td>
+          <td class="p-3 text-slate-300">${r.role_title}</td>
+          <td class="p-3"><span class="px-2 py-0.5 rounded bg-sky-950 text-sky-400 border border-sky-800 text-[10px] font-semibold">${r.template_name}</span></td>
+          <td class="p-3 font-mono text-slate-400 text-[11px] truncate max-w-xs">${r.local_path || r.pdf_url}</td>
+          <td class="p-3 text-slate-500 text-[11px]">${new Date(r.created_at).toLocaleString()}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderDrafts(drafts) {
+      const tbody = document.getElementById('outreach-table-body');
+      if (!drafts.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-500">No cold drafts generated yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = drafts.map(d => `
+        <tr class="hover:bg-slate-850/50">
+          <td class="p-3">
+            <div class="font-medium text-white">${d.recipient_name || 'Hiring Manager'}</div>
+            <div class="font-mono text-[11px] text-emerald-400">${d.recipient_email}</div>
+          </td>
+          <td class="p-3 text-slate-300 text-[11px]">${d.subject}</td>
+          <td class="p-3 font-mono text-[10px] text-slate-500">${d.appscript_draft_id || '-'}</td>
+          <td class="p-3"><span class="px-2 py-0.5 rounded bg-purple-950 text-purple-400 border border-purple-800 text-[10px] font-semibold">${d.status}</span></td>
+          <td class="p-3 text-slate-500 text-[11px]">${new Date(d.created_at).toLocaleString()}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderTasks(tasks) {
+      const tbody = document.getElementById('tasks-table-body');
+      if (!tasks.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="p-4 text-center text-slate-500">No application tasks recorded.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = tasks.map(t => {
+        const isSuccess = t.status === 'READY_FOR_REVIEW' || t.status === 'SUBMITTED';
+        const stClass = isSuccess ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : (t.status.startsWith('BLOCKED') ? 'bg-amber-950 text-amber-400 border border-amber-800' : 'bg-slate-800 text-slate-400');
+        return `
+          <tr class="hover:bg-slate-850/50">
+            <td class="p-3 font-mono text-[11px] text-sky-400">${t.id}</td>
+            <td class="p-3 truncate max-w-xs"><a href="${t.job_url}" target="_blank" class="text-slate-300 hover:text-sky-400 text-[11px]">${t.job_url}</a></td>
+            <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${stClass}">${t.status}</span></td>
+            <td class="p-3 text-slate-400 text-[11px]">${t.engine || 'agy'} &bull; ${t.model || 'flash'}</td>
+            <td class="p-3 text-slate-400 text-[11px]">${t.duration_seconds ? t.duration_seconds + 's' : '-'}</td>
+            <td class="p-3 text-slate-400 text-[11px]">${t.cost_usd ? '$' + t.cost_usd.toFixed(4) : '$0.00'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Initial load
+    loadAllData();
+  </script>
+</body>
+</html>
