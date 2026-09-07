@@ -30,7 +30,7 @@ Rippling ATS (`ats.rippling.com`) displays a job description with an "Apply" but
 ### Discovered Nuances & Tips
 1. **Resume-First Auto-Fill Workflow**:
    - In Rippling ATS (`ats.rippling.com`), uploading the resume to the first file input triggers an automatic parsing service (`/parse_resume`) that populates `First name`, `Last name`, `Email`, `Current company`, `Phone`, `Location`, and `LinkedIn Link`.
-   - **Important**: The resume parser may extract an older or alternate email address found within the resume text (`user@example.com`). The agent must explicitly overwrite the email field with the authoritative candidate profile email (`shubhambawner.ai@gmail.com`).
+   - **Important**: The resume parser may extract an older or alternate email address found within the resume text (`user@example.com`). The agent must explicitly overwrite the email field with the authoritative candidate profile email (`scraper@example.com`).
 
 2. **Single-Page Application Structure vs. Wizard**:
    - While the URL contains `step=application`, jobs without custom screening questionnaires or EEOC surveys consolidate all inputs into a single page.

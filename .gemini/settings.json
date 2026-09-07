@@ -31,8 +31,12 @@
       ]
     },
     "gmail-reader": {
-      "url": "https://script.google.com/macros/s/YOUR_GMAIL_READ_DEPLOYMENT_ID_V1/exec",
-      "transport": "http"
+      "command": "python",
+      "args": [
+        "-m",
+        "src.email_service",
+        "--mcp"
+      ]
     }
   }
 }

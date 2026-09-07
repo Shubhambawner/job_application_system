@@ -35,13 +35,15 @@ When any client queries a Google Apps Script Web App (`/exec`):
   ```bash
   curl.exe -s -L "https://script.google.com/macros/s/YOUR_GMAIL_READ_DEPLOYMENT_ID_V1/exec?seconds=180"
   ```
-- **Gemini / Antigravity CLI (`.gemini/settings.json`)**:
+- **Unified Local MCP Server (`.gemini/settings.json` & `mcp_config.json`)**:
+  No hardcoded URLs in settings files! The MCP server runs directly from the consolidated Python module:
   ```json
   "gmail-reader": {
-    "url": "https://script.google.com/macros/s/YOUR_GMAIL_READ_DEPLOYMENT_ID_V1/exec",
-    "transport": "http"
+    "command": "python",
+    "args": ["-m", "shared.email_service", "--mcp"]
   }
   ```
+  Whenever the Apps Script URL changes, you ONLY update `DEFAULT_ENDPOINT` in `shared/email_service.py`.
 
 ---
 
