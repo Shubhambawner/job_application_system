@@ -1,0 +1,48 @@
+# Configuration for FreeLLM LiteLLM Proxy / Router
+model_list:
+  # --- Mistral AI Pool (Fast Inference & Generous Rate Limits) ---
+  - model_name: free-extractor
+    litellm_params:
+      model: mistral/open-mistral-7b
+      api_key: "os.environ/MISTRAL_API_KEY_1"
+  - model_name: free-extractor
+    litellm_params:
+      model: mistral/open-mixtral-8x7b
+      api_key: "os.environ/MISTRAL_API_KEY_1"
+
+  # --- Cohere Pool (Command-R Trial Free Tier) ---
+  - model_name: free-extractor
+    litellm_params:
+      model: cohere/command-r
+      api_key: "os.environ/COHERE_API_KEY_1"
+  - model_name: free-extractor
+    litellm_params:
+      model: cohere/command-light
+      api_key: "os.environ/COHERE_API_KEY_1"
+
+  # --- OpenRouter Free Aggregator ---
+  - model_name: free-extractor
+    litellm_params:
+      model: openrouter/openrouter/free
+      api_key: "os.environ/OPENROUTER_API_KEY_1"
+  - model_name: free-extractor
+    litellm_params:
+      model: openrouter/google/gemma-4-26b-a4b-it:free
+      api_key: "os.environ/OPENROUTER_API_KEY_1"
+
+  # --- Cerebras Cloud Pool (Ultra-fast LPU) ---
+  - model_name: free-extractor
+    litellm_params:
+      model: cerebras/qwen-3.8-27b
+      api_key: "os.environ/CEREBRAS_API_KEY_1"
+
+  # --- Groq Key Pool (14,400 RPD / key) ---
+  - model_name: free-extractor
+    litellm_params:
+      model: groq/llama-3.1-8b-instant
+      api_key: "os.environ/GROQ_API_KEY_1"
+
+router_settings:
+  routing_strategy: "fallback"
+  num_retries: 3
+  cooldown_time: 60
