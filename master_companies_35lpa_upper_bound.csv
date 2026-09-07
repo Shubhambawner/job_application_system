@@ -1,0 +1,137 @@
+company,concrete_tc_lpa,data_status
+AMD,35–50,Prior estimate retained; no new direct row
+Adobe,37.25–50,Updated with supplied compensation evidence
+Airbnb,99,Updated with supplied compensation evidence
+AlphaGrep,65–75,Updated with supplied compensation evidence
+Amazon,45–66,Updated with supplied compensation evidence
+Angel One,40–50,Updated with supplied compensation evidence
+Apollo.io,36–55,Updated with supplied compensation evidence
+Apple,36–46.2,Updated with supplied compensation evidence
+Arcana,45–60,Updated with supplied compensation evidence
+Arcesium,35–41.4,Updated with supplied compensation evidence
+Arista Networks,50–58,Updated with supplied compensation evidence
+Atlassian,45.6–76,Updated with supplied compensation evidence
+Atlys,33–48,Startup-list enrichment; Strong current 2026 comp evidence
+Bank of America,37,Updated with supplied compensation evidence
+Blinkit,40–48,Updated with supplied compensation evidence
+Broadcom,35–50,Prior estimate retained; no new direct row
+CRED,35–60,Updated with supplied compensation evidence
+CSC,56.8,Updated with supplied compensation evidence
+Canonical,30–45,Prior estimate retained; no new direct row
+Capital One,47–51,Updated with supplied compensation evidence
+Cashfree,34.6–36.4,Updated with supplied compensation evidence
+Cisco,35–50,Prior estimate retained; no new direct row
+Citrix,40,Updated with supplied compensation evidence
+CleverTap,30–45,Prior estimate retained; no new direct row
+Cohesity,45–55,Updated with supplied compensation evidence
+CoinDCX,30–50,Updated with supplied compensation evidence
+Coinbase,41–74,Updated with supplied compensation evidence
+Confluent,40–51,Updated with supplied compensation evidence
+Coupang,35–50,Prior estimate retained; no new direct row
+CoverForce,45.6,Updated with supplied compensation evidence
+Cult.fit,32–36,Startup-list enrichment; Direct 2–4 YOE evidence
+D. E. Shaw,42–65,Updated with supplied compensation evidence
+Databricks,50–75,Prior estimate retained; no new direct row
+DigitalOcean,30–45,Prior estimate retained; no new direct row
+Dream11,45.5–52,Updated with supplied compensation evidence
+Emergent.sh,55–60,Updated with supplied compensation evidence
+Enphase Energy,40,Updated with supplied compensation evidence
+Enterpret,35,Updated with supplied compensation evidence
+FOX,35–50,Prior estimate retained; no new direct row
+FirstClub,20–35,Startup-list enrichment; 2025 Top Startup; SWE common title; comp estimate
+Five9,45–55,Updated with supplied compensation evidence
+Fivetran,35–50,Updated with supplied compensation evidence
+Flipkart,35–62,Updated with supplied compensation evidence
+Gameskraft,38,Updated with supplied compensation evidence
+Giggl,35,Updated with supplied compensation evidence
+GitLab,74,Updated with supplied compensation evidence
+Glance,50–60,Updated with supplied compensation evidence
+Glean,70–100+,Prior estimate retained; no new direct row
+Gojek,30–45,Prior estimate retained; no new direct row
+Goldman Sachs,32.75–37,Updated with supplied compensation evidence
+Google,40–81,Updated with supplied compensation evidence
+Grab,32–55,Updated with supplied compensation evidence
+Groww,21–36,Startup-list enrichment; Current SWE I ~20.9L; SWE II ~35.8L
+HackerRank,35.4,Updated with supplied compensation evidence
+Harness,40.25–71,Updated with supplied compensation evidence
+Headout,40–52,Updated with supplied compensation evidence
+Housing.com,30–45,Prior estimate retained; no new direct row
+IMC Trading,50–70,Updated with supplied compensation evidence
+InMobi,42–45,Updated with supplied compensation evidence
+Indeed,35–50,Updated with supplied compensation evidence
+Infogain,40,Updated with supplied compensation evidence
+Intel,30–45,Prior estimate retained; no new direct row
+Intuit,40.6–60.2,Updated with supplied compensation evidence
+KLA,40–60,Updated with supplied compensation evidence
+Keychain,37.5–40,Updated with supplied compensation evidence
+Kong,42–60,Updated with supplied compensation evidence
+Leena AI,25–40,Prior estimate retained; no new direct row
+LinkedIn,48.4–64,Updated with supplied compensation evidence
+MakeMyTrip,50.6*,"Direct row, but Principal-level; not a clean 2–3 YOE datapoint"
+Mathisys,35–50,Prior estimate retained; no new direct row
+Meesho,35.8–40,Updated with supplied compensation evidence
+Mercor,40–70+,Updated with supplied compensation evidence
+Meta,50–80+,Prior estimate retained; no new direct row
+Microsoft,34–50,Updated with supplied compensation evidence
+MoEngage,30–45,Prior estimate retained; no new direct row
+MongoDB,40–45,Updated with supplied compensation evidence
+Moody's,45–53,Updated with supplied compensation evidence
+Morgan Stanley,30–45,Prior estimate retained; no new direct row
+Motorq,40–50,Updated with supplied compensation evidence
+NEWME,20–35,Startup-list enrichment; 2025 Top Startup; SWE common title; comp estimate
+NK Securities Research,46.5–120,Updated with supplied compensation evidence
+NVIDIA,40–55,Updated with supplied compensation evidence
+Navi,36.6–58,Updated with supplied compensation evidence
+NetApp,39–45,Updated with supplied compensation evidence
+Nielsen,30–45,Prior estimate retained; no new direct row
+Notion,45–70+,Prior estimate retained; no new direct row
+Nutanix,35–39.2,Updated with supplied compensation evidence
+OpenText,38,Updated with supplied compensation evidence
+Oracle,34.2–59,Updated with supplied compensation evidence
+PayPal,30–45,Prior estimate retained; no new direct row
+PhonePe,35–44,Updated with supplied compensation evidence
+Pine Labs,39.4,Updated with supplied compensation evidence
+Point72,50–111,Updated with supplied compensation evidence
+Productiv,30–45,Prior estimate retained; no new direct row
+Prophecy,50–80,Prior estimate retained; no new direct row
+Pure Storage,40–70,Prior estimate retained; no new direct row
+Qube Research & Technologies,73–77,Updated with supplied compensation evidence
+Quizizz,36,Updated with supplied compensation evidence
+Razorpay,23–40,Startup-list enrichment; Current 3–4 YOE SWE ~23.5L; senior ~40L
+Rippling,66.5–80,Updated with supplied compensation evidence
+Risa Labs,35–45,Updated with supplied compensation evidence
+Rivigo,25–40,Prior estimate retained; no new direct row
+Salesforce,33–50.2,Updated with supplied compensation evidence
+Saviynt,45–60,Prior estimate retained; no new direct row
+ServiceNow,50–60,Prior estimate retained; no new direct row
+ShareChat,35–50,Startup-list enrichment; Current SWE II / ~3 YOE data
+ShipBob,35–45,Updated with supplied compensation evidence
+Skyroot Aerospace,20–35,Startup-list enrichment; Current orbital-launch execution; comp estimate
+Slice,35–40.5,Updated with supplied compensation evidence
+Snabbit,39,Updated with supplied compensation evidence
+Snowflake,50–75+,Prior estimate retained; no new direct row
+Socratic AI,45–65,Prior estimate retained; no new direct row
+SpotDraft,40–50,Prior estimate retained; no new direct row
+Sprinklr,36–50,Updated with supplied compensation evidence
+StatusNeo,35,Updated with supplied compensation evidence
+Storable,40–50,Prior estimate retained; no new direct row
+Stripe,60.15–102.5,Updated with supplied compensation evidence
+Swiggy,40–50,Updated with supplied compensation evidence
+Tesco,52,Updated with supplied compensation evidence
+ThoughtSpot,43–55,Updated with supplied compensation evidence
+Tookitaki,58,Updated with supplied compensation evidence
+Turvo,30–45,Prior estimate retained; no new direct row
+Uber,61.2–80,Updated with supplied compensation evidence
+Udaan,35–50,Prior estimate retained; no new direct row
+Upswing Financial Technologies,45–55,Prior estimate retained; no new direct row
+VMware,35–65,Updated with supplied compensation evidence
+Walmart Global Tech,38–41.6,Updated with supplied compensation evidence
+Wayfair,34–45,Updated with supplied compensation evidence
+Whatfix,30–40,Startup-list enrichment; Current backend/SWE market data
+WorkSpan,40,Updated with supplied compensation evidence
+Zeotap,35,Updated with supplied compensation evidence
+Zepto,35–50,Updated with supplied compensation evidence
+Zeta,35.6–50,Updated with supplied compensation evidence
+Zomato,40–51,Updated with supplied compensation evidence
+Zscaler,59,Updated with supplied compensation evidence
+eBay,45,Updated with supplied compensation evidence
