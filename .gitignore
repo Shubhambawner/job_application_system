@@ -16,3 +16,7 @@ __pycache__/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Generated Resume Artifacts
+data_storage/tailored_resumes/*.pdf
+data_storage/tailored_resumes/*.html
