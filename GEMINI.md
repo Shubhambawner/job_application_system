@@ -1,3 +1,6 @@
+origin conversation:
+agy --conversation=2c47c370-ca77-4e29-b82a-ef35d861ff11
+
 # Project Context: Autonomous Job Application System
 
 This repository contains an autonomous job application system powered by dual execution engines (Antigravity `agy` and Claude Code `claude`), Playwright with CDP, Supabase persistent storage, and an open-text procedural memory layer.

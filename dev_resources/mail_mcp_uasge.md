@@ -12,7 +12,7 @@ This endpoint exposes a dual-interface service deployed on Google Apps Script:
 
 | Property | Configuration Value |
 | :--- | :--- |
-| **Endpoint URL** | `https://script.google.com/macros/s/YOUR_GMAIL_READ_DEPLOYMENT_ID_V1/exec` |
+| **Endpoint URL** | `https://script.google.com/macros/s/YOUR_GMAIL_READ_DEPLOYMENT_ID_V2/exec` (v2) |
 | **Transport Type** | HTTP / Direct GET or JSON-RPC 2.0 (`POST`) |
 | **Protocol Version**| `2024-11-05` |
 | **Authentication**  | **None / Open** (no Bearer token or headers required) |
