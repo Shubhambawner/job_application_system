@@ -1,0 +1,24 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment variables & local secrets
+.env
+.env.*
+.env.local
+
+# Node.js dependencies
+node_modules/
+dist/
+build/
+.next/
+
+# Logs
+*.log
+
+# OS & Editor files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
