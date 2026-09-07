@@ -306,6 +306,13 @@ Your goal is to navigate to the job application URL, autonomously inspect the pa
 {system_diagnosis_line}
 - **NO SYSTEM DIAGNOSIS**: If a browser tool call fails, retry it once. Do not pivot to diagnosing or fixing infrastructure. If it fails twice, report the error and stop.
 - **NO FILE SYSTEM SEARCHES**: Never run recursive directory searches. Use only explicitly provided file paths.
+- **DO NOT LOOK INSIDE RESUME PDF**: Under NO circumstances should you open, read, view, parse, or OCR the candidate's resume PDF file. The resume is strictly an opaque binary file to upload via `browser_file_upload`.
+- **DATA SOURCE OF TRUTH (CANDIDATE PROFILE FROM DB)**: Standard form fields (Personal details, Contact info, Addresses, Education, Experience, Work Authorization, Notice Period, Compensation, Links/URLs) MUST be answered strictly and solely using the `Candidate Profile Facts` fetched from the database (`profile[...]`). Do NOT invent or assume candidate facts.
+- **APPLICATION QUESTIONS & APP QA AGENT**: For subjective, behavioral, open-ended, or company-specific application questions (e.g. "Why do you want to work here?", "Describe a challenging technical problem you solved", "What is your experience with X?"):
+  You MUST consult the Application QA Agent by running:
+  `python -m src.app_qa_agent --question "<QUESTION_TEXT>" --company "<COMPANY>" --role "<ROLE>"`
+  (or simply `python -m src.app_qa_agent --question "<QUESTION_TEXT>"`).
+  The App QA Agent crafts high-conviction answers grounded in candidate verified history. Use its output directly. Never fabricate stories or details.
 
 ### High-Speed Form Execution & Exception-Only Troubleshooting:
 1. **Fast-Path Bulk Fill (Default)**:
@@ -347,9 +354,9 @@ For any interactive verification, image puzzle, or bot challenge (e.g. Turnstile
 1. **Navigate**: Call `browser_navigate` → `{job_url}`.
 2. If on a landing page, locate and click the "Apply" or "Apply Manually" button.
 3. Discover input elements using `browser_snapshot` (returns the ARIA accessibility tree).
-4. Fill all required fields matching the candidate profile keys using targeted `browser_fill_form`.
-5. Upload the resume from `{profile.get("resume_file_path")}` using `browser_file_upload`.
-6. Answer all screening / custom questions using the candidate's professional background and preferences.
+4. Fill all required fields matching the candidate profile strictly using the Candidate Profile Facts from the database (`profile[...]`).
+5. Upload the resume from `{profile.get("resume_file_path")}` using `browser_file_upload`. DO NOT open or view the resume PDF — treat it strictly as an opaque file to upload.
+6. For standard screening questions, answer strictly using the Candidate Profile Facts. For essay, behavioral, or subjective application questions, call the Application QA Agent: `python -m src.app_qa_agent --question "<QUESTION_TEXT>" --company "<COMPANY>"` and use its response.
 7. Step through multi-page wizard steps if applicable.
 {safety_instruction}
 9. Capture a verification screenshot and save it directly to `{screenshot_path}`. Do NOT run recursive file searches across system directories.
@@ -363,6 +370,11 @@ At the very end of your response, output:
 ### MEMORY_UPDATE
 (Selective Rule: If this run proceeded smoothly with standard Playwright tools and no new obstacles were encountered, output exactly: None)
 (Otherwise, if you navigated an unexpected difficulty or discovered a non-obvious trick, output the exact resolutions and call patterns below:)
+
+CRITICAL MEMORY CONVENTIONS:
+- NEVER include raw candidate values (such as email address, phone number, candidate name, or physical address) in memory playbooks.
+- ALWAYS refer to profile keys instead (e.g. `profile["email"]`, `profile["first_name"]`, `profile["phone"]`, `profile["linkedin"]`).
+
 portal_observations:
 - <obstacle encountered> -> <exact solution: tested selector, Playwright call, or bare JS snippet used>
 company_observations:

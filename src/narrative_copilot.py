@@ -126,3 +126,25 @@ def generate_narrative_answer(
             response = " ".join(words[:max_words]).rstrip(".,;") + "."
 
     return response
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="Application Question Answering Agent")
+    parser.add_argument("--question", "-q", required=True, help="Application / screening question text")
+    parser.add_argument("--company", "-c", default="", help="Target employer or company name")
+    parser.add_argument("--role", "-r", default="", help="Target role or job title")
+    parser.add_argument("--max-words", "-w", type=int, default=None, help="Maximum word count limit")
+    args = parser.parse_args()
+
+    ans = generate_narrative_answer(
+        question=args.question,
+        company=args.company,
+        role=args.role,
+        max_words=args.max_words
+    )
+    print(ans)
+
+
+if __name__ == "__main__":
+    main()
