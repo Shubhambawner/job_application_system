@@ -1,46 +1,44 @@
 """
 Cold Email Draft Composer.
-Selects best matching template and hydrates personalized subject and HTML body.
+Selects best matching pre-generated template based on keyword signals,
+and hydrates parameters at runtime. LLM customization is explicitly disabled for now.
 """
 
 from typing import Dict, Any, Optional
-from .templates import COLD_TEMPLATES
+from .templates import COLD_TEMPLATES, match_template
 
 
 class DraftComposer:
-    """Composes high-conviction personalized cold emails."""
+    """Composes high-conviction cold emails by populating pre-generated templates."""
 
-    @staticmethod
+    def __init__(self, enable_llm_customization: bool = False):
+        # Explicitly disabled as per user instruction
+        self.enable_llm_customization = enable_llm_customization
+
     def compose(
+        self,
         job_title: str,
         company_name: str,
         recipient_name: str,
         recipient_headline: Optional[str] = None,
         jrd_text: Optional[str] = "",
-        archetype: Optional[str] = None
-    ) -> Dict[str, str]:
+        forced_template_id: Optional[str] = None
+    ) -> Dict[str, Any]:
         """
-        Hydrates template matching role archetype or recipient role.
+        Populates a pre-generated template with candidate and job parameters.
         """
-        # Determine archetype
-        chosen_archetype = archetype
-        if not chosen_archetype:
-            title_lower = (job_title or "").lower()
-            jrd_lower = (jrd_text or "").lower()
-            if any(k in title_lower or k in jrd_lower for k in ["genai", "ai ", "agent", "llm"]):
-                chosen_archetype = "GenAI"
-            elif any(k in title_lower for k in ["frontend", "full stack", "fullstack"]):
-                chosen_archetype = "FullStack"
-            else:
-                chosen_archetype = "BE"
+        # 1. Deterministic template selection
+        template_id = forced_template_id
+        if not template_id or template_id not in COLD_TEMPLATES:
+            template_id = match_template(
+                job_title=job_title or "Software Engineer",
+                jrd_text=jrd_text or "",
+                recipient_headline=recipient_headline or ""
+            )
 
-        # Check if recipient is a Founder / CEO / CTO
-        headline_lower = (recipient_headline or "").lower()
-        if any(h in headline_lower for h in ["founder", "co-founder", "ceo", "cto", "vp of engineering"]):
-            chosen_archetype = "Founder"
+        template = COLD_TEMPLATES[template_id]
 
-        template = COLD_TEMPLATES.get(chosen_archetype, COLD_TEMPLATES["BE"])
-
+        # 2. Extract parameters
         first_name = (recipient_name or "").strip().split()[0] if recipient_name else "there"
         clean_company = company_name or "your company"
         clean_title = job_title or "Software Engineer"
@@ -51,11 +49,26 @@ class DraftComposer:
             "job_title": clean_title
         }
 
+        # 3. Hydrate template
         subject = template["subject"].format(**format_vars)
         body_html = template["body_html"].format(**format_vars)
 
+        # 4. Architectural Hook for LLM customization (DISABLED for now)
+        if self.enable_llm_customization:
+            subject, body_html = self._customise_with_llm(subject, body_html, jrd_text)
+
         return {
-            "archetype": chosen_archetype,
+            "template_id": template_id,
+            "template_name": template["name"],
             "subject": subject,
-            "body_html": body_html
+            "body_html": body_html,
+            "llm_customization_applied": self.enable_llm_customization
         }
+
+    def _customise_with_llm(self, subject: str, body_html: str, jrd_text: str) -> tuple:
+        """
+        Architectural hook to further customize draft with an LLM.
+        Disabled by default.
+        """
+        # Future implementation when enabled
+        return subject, body_html

@@ -1,11 +1,7 @@
 """
-Cold Mailer Service.
-Orchestrates outreach drafting for shortlisted jobs:
-- Pulls jobs and contacts with emails from Supabase
-- Attaches tailored resume if available
-- Invokes shared/mail_draft_generate.py to create Gmail draft
-- Stores draft record in Supabase `cold_email_drafts`
-- Sets `job_postings.cold_mail_drafted = TRUE`.
+Cold Mailer Pull-Based Service.
+Pulls approved jobs with recruiter emails from Supabase,
+populates pre-generated templates, creates Gmail drafts, and tracks state.
 """
 
 import logging
@@ -17,12 +13,13 @@ from supabase import create_client, Client
 from .config import config
 from .composer import DraftComposer
 
-# Import shared mail draft generator
+# Import shared utilities
 import sys
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 if str(WORKSPACE_ROOT) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_ROOT))
 from shared.mail_draft_generate import MailDraftGenerator
+from shared.system_mode import get_global_system_mode
 
 logger = logging.getLogger("ColdMailerService")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -31,7 +28,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(na
 class ColdMailerService:
     """Service to automatically generate cold outreach drafts in Gmail."""
 
-    def __init__(self):
+    def __init__(self, enable_llm_customization: bool = False):
         self.supabase: Optional[Client] = None
         if config.supabase_url and config.supabase_key:
             try:
@@ -43,7 +40,7 @@ class ColdMailerService:
             endpoint_url=config.appscript_url,
             auth_token=config.appscript_token
         )
-        self.composer = DraftComposer()
+        self.composer = DraftComposer(enable_llm_customization=enable_llm_customization)
 
     def draft_for_job(self, job_id: str) -> Dict[str, Any]:
         """Composes and generates a Gmail draft for a given job and its recruiter contact."""
@@ -76,6 +73,7 @@ class ColdMailerService:
             return {
                 "status": "skipped",
                 "reason": "NO_RECRUITER_EMAIL",
+                "retryable": False,
                 "message": f"No contact with an email address found for job {job_id}"
             }
 
@@ -98,7 +96,7 @@ class ColdMailerService:
             if default_resume.exists():
                 resume_path = str(default_resume.resolve())
 
-        # 4. Compose personalized email
+        # 4. Compose personalized email using pre-generated template
         composed = self.composer.compose(
             job_title=title,
             company_name=company_name,
@@ -107,16 +105,27 @@ class ColdMailerService:
             jrd_text=jrd_text
         )
 
+        template_id = composed["template_id"]
+
         # 5. Generate Gmail Draft (live Apps Script or abstract layer)
-        draft_res = self.draft_generator.create_draft(
-            to_email=recipient_email,
-            subject=composed["subject"],
-            body_html=composed["body_html"],
-            attachment_path=resume_path,
-            attachment_url=resume_url,
-            attachment_filename=f"Resume_Shubham_Bawner_{company_name}.pdf",
-            metadata={"job_posting_id": job_id, "contact_id": contact.get("id")}
-        )
+        try:
+            draft_res = self.draft_generator.create_draft(
+                to_email=recipient_email,
+                subject=composed["subject"],
+                body_html=composed["body_html"],
+                attachment_path=resume_path,
+                attachment_url=resume_url,
+                attachment_filename=f"Resume_Shubham_Bawner_{company_name}.pdf",
+                metadata={"job_posting_id": job_id, "contact_id": contact.get("id"), "template_id": template_id}
+            )
+        except Exception as draft_err:
+            logger.error("Transient error creating draft for %s: %s", job_id, draft_err)
+            return {
+                "status": "error",
+                "reason": "DRAFT_CREATION_FAILED",
+                "retryable": True,
+                "message": str(draft_err)
+            }
 
         draft_id = draft_res.get("draft_id")
 
@@ -132,21 +141,25 @@ class ColdMailerService:
             "appscript_draft_id": draft_id,
             "status": "DRAFTED",
             "metadata": {
-                "archetype": composed["archetype"],
-                "mode": draft_res.get("mode")
+                "template_id": template_id,
+                "template_name": composed["template_name"],
+                "mode": draft_res.get("mode"),
+                "system_mode": get_global_system_mode()
             }
         }).execute()
 
-        # 7. Mark job_postings
+        # 7. Update job_postings
         self.supabase.table("job_postings").update({
             "cold_mail_drafted": True,
+            "outreach_template": template_id,
             "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         }).eq("id", job_id).execute()
 
-        logger.info("Successfully generated cold email draft %s for %s (%s) -> %s", draft_id, company_name, recipient_name, recipient_email)
+        logger.info("Successfully generated cold email draft %s using template '%s' for %s (%s)", draft_id, template_id, company_name, recipient_email)
         return {
             "status": "success",
             "draft_id": draft_id,
+            "template_id": template_id,
             "company_name": company_name,
             "recipient_name": recipient_name,
             "recipient_email": recipient_email,
@@ -155,7 +168,7 @@ class ColdMailerService:
         }
 
     def process_pending_outreach(self, limit: int = 10) -> Dict[str, Any]:
-        """Processes jobs that need cold email drafts."""
+        """Pulls pending jobs needing cold email drafts."""
         if not self.supabase:
             return {"status": "error", "message": "Supabase client unconfigured"}
 
@@ -165,6 +178,7 @@ class ColdMailerService:
 
         drafted_count = 0
         skipped_count = 0
+        failed_count = 0
         for job in jobs:
             try:
                 res_d = self.draft_for_job(job["id"])
@@ -172,11 +186,15 @@ class ColdMailerService:
                     drafted_count += 1
                 elif res_d.get("status") == "skipped":
                     skipped_count += 1
+                else:
+                    failed_count += 1
             except Exception as e:
                 logger.error("Error creating draft for job %s: %s", job.get("id"), e)
+                failed_count += 1
 
         return {
             "total_checked": len(jobs),
             "drafted": drafted_count,
-            "skipped_no_email": skipped_count
+            "skipped_no_email": skipped_count,
+            "failed": failed_count
         }
