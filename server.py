@@ -15,6 +15,13 @@ import uvicorn
 from .config import config
 from .service import DashboardDataService
 
+# Shared ecosystem imports
+import sys
+_root = Path(__file__).resolve().parent.parent
+if str(_root) not in sys.path:
+    sys.path.insert(0, str(_root))
+from shared.system_mode import get_global_system_mode, set_global_system_mode
+
 logger = logging.getLogger("DashboardServer")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 
@@ -67,6 +74,17 @@ async def get_cold_drafts(limit: int = 50):
 @app.get("/api/application-tasks")
 async def get_application_tasks(limit: int = 50):
     return service.get_application_tasks(limit=limit)
+
+
+@app.get("/api/mode")
+async def get_mode():
+    return {"mode": get_global_system_mode()}
+
+
+@app.post("/api/mode")
+async def update_mode(mode: str = Query(..., regex="^(dev|prod)$")):
+    success = set_global_system_mode(mode)
+    return {"status": "success" if success else "error", "mode": get_global_system_mode()}
 
 
 def start():

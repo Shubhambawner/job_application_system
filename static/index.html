@@ -42,6 +42,16 @@
       </div>
     </div>
     <div class="flex items-center space-x-3">
+      <!-- Global System Mode Switch (All systems dev vs prod) -->
+      <div class="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+        <button id="btn-mode-dev" onclick="setMode('dev')" class="px-2.5 py-1 text-xs font-semibold rounded transition bg-amber-500/20 text-amber-300 border border-amber-500/40">
+          DEV (Safe Review)
+        </button>
+        <button id="btn-mode-prod" onclick="setMode('prod')" class="px-2.5 py-1 text-xs font-medium text-slate-400 hover:text-white rounded transition">
+          PROD (Live Submit)
+        </button>
+      </div>
+
       <button onclick="loadAllData()" class="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
         Refresh
@@ -156,8 +166,8 @@
               <th class="p-3">Decision</th>
               <th class="p-3">Reason</th>
               <th class="p-3">Enriched</th>
-              <th class="p-3">Resume</th>
-              <th class="p-3">Cold Mail</th>
+              <th class="p-3">Resume Subtype</th>
+              <th class="p-3">Outreach Template</th>
               <th class="p-3 text-right">Actions</th>
             </tr>
           </thead>
@@ -269,8 +279,50 @@
       document.getElementById(`tab-${tabId}`).classList.add('active');
     }
 
+    async function loadMode() {
+      try {
+        const res = await fetch('/api/mode');
+        const data = await res.json();
+        if (data && data.mode) {
+          updateModeUI(data.mode);
+        }
+      } catch (e) {
+        console.error("Error fetching mode:", e);
+      }
+    }
+
+    async function setMode(mode) {
+      try {
+        const res = await fetch('/api/mode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode })
+        });
+        const data = await res.json();
+        if (data && data.mode) {
+          updateModeUI(data.mode);
+        }
+      } catch (e) {
+        console.error("Error setting mode:", e);
+      }
+    }
+
+    function updateModeUI(mode) {
+      const devBtn = document.getElementById('btn-mode-dev');
+      const prodBtn = document.getElementById('btn-mode-prod');
+      if (mode === 'prod') {
+        devBtn.className = "px-2.5 py-1 text-xs font-medium text-slate-400 hover:text-white rounded transition";
+        prodBtn.className = "px-2.5 py-1 text-xs font-semibold rounded transition bg-rose-500/20 text-rose-300 border border-rose-500/40";
+      } else {
+        devBtn.className = "px-2.5 py-1 text-xs font-semibold rounded transition bg-amber-500/20 text-amber-300 border border-amber-500/40";
+        prodBtn.className = "px-2.5 py-1 text-xs font-medium text-slate-400 hover:text-white rounded transition";
+      }
+    }
+
     async function loadAllData() {
       try {
+        await loadMode();
+
         const statsRes = await fetch('/api/stats');
         const stats = await statsRes.json();
         if (!stats.error) {
@@ -331,6 +383,13 @@
         const comp = j.companies ? j.companies.name : 'Unknown';
         const dec = j.decision || 'PENDING';
         const decClass = dec === 'YES' ? 'text-emerald-400 bg-emerald-950/60 border border-emerald-800' : (dec === 'NO' ? 'text-rose-400 bg-rose-950/60 border border-rose-800' : 'text-slate-400 bg-slate-800');
+        const resumeBadge = j.resume_subtype
+          ? `<span class="px-2 py-0.5 rounded bg-sky-950 text-sky-400 border border-sky-800 font-mono text-[10px]">${j.resume_subtype}</span>`
+          : (j.resume_tailored ? '<span class="text-sky-400">&check; Tailored</span>' : '<span class="text-slate-500">-</span>');
+        const outreachBadge = j.outreach_template
+          ? `<span class="px-2 py-0.5 rounded bg-purple-950 text-purple-400 border border-purple-800 font-mono text-[10px]">${j.outreach_template}</span>`
+          : (j.cold_mail_drafted ? '<span class="text-purple-400">&check; Drafted</span>' : '<span class="text-slate-500">-</span>');
+
         return `
           <tr class="hover:bg-slate-850/50">
             <td class="p-3">
@@ -340,8 +399,8 @@
             <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${decClass}">${dec}</span></td>
             <td class="p-3 text-slate-400 text-[11px]">${j.decision_reason || '-'}</td>
             <td class="p-3">${j.is_enriched ? '<span class="text-emerald-400">&check; Enriched</span>' : '<span class="text-slate-500">-</span>'}</td>
-            <td class="p-3">${j.resume_tailored ? '<span class="text-sky-400">&check; Tailored</span>' : '<span class="text-slate-500">-</span>'}</td>
-            <td class="p-3">${j.cold_mail_drafted ? '<span class="text-purple-400">&check; Drafted</span>' : '<span class="text-slate-500">-</span>'}</td>
+            <td class="p-3">${resumeBadge}</td>
+            <td class="p-3">${outreachBadge}</td>
             <td class="p-3 text-right">
               <a href="${j.apply_url || '#'}" target="_blank" class="text-sky-400 hover:underline text-[11px]">Apply Link &rarr;</a>
             </td>
