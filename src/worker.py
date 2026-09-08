@@ -10,6 +10,14 @@ from launch_browser import is_port_open, launch_browser
 from .agent_runner import AgentRunner
 from .supabase_db import SupabaseJobDatabase
 
+# Shared ecosystem imports
+import sys
+_root = Path(__file__).resolve().parent.parent.parent
+if str(_root) not in sys.path:
+    sys.path.insert(0, str(_root))
+from shared.queue_manager import classify_error
+from shared.system_mode import get_global_system_mode
+
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [%(name)s] %(message)s")
 
@@ -61,7 +69,10 @@ class CapacityAwareWorker:
         """Executes the pulled application task and records output."""
         task_id = task_record.get("task_id")
         job_url = task_record.get("job_url")
-        mode = task_record.get("mode", "test")
+        global_mode = get_global_system_mode()
+        # If global mode is dev, force test mode (no submission). Otherwise use task's requested mode.
+        is_test_mode = (global_mode == "dev") or (task_record.get("mode") == "test")
+        effective_mode = "test" if is_test_mode else "real"
         resume_url = task_record.get("resume_url")
         profile_override = task_record.get("profile_override") or {}
 
@@ -69,13 +80,13 @@ class CapacityAwareWorker:
             profile_override["resume_url"] = resume_url
 
         self.active_task_id = task_id
-        logger.info("⚡ [Worker %s] CLAIMED task %s for: %s (mode: %s)", self.worker_id, task_id, job_url, mode)
+        logger.info("⚡ [Worker %s] CLAIMED task %s for: %s (mode: %s [global: %s])", self.worker_id, task_id, job_url, effective_mode, global_mode)
 
         try:
             res = self.runner.run_application(
                 job_url=job_url,
                 profile_override=profile_override,
-                test_mode=(mode == "test"),
+                test_mode=is_test_mode,
                 task_id=task_id
             )
             final_status = res.get("status", "COMPLETED")
@@ -83,14 +94,36 @@ class CapacityAwareWorker:
             logger.info("✅ [Worker %s] Task %s finished with status: %s", self.worker_id, task_id, final_status)
         except Exception as e:
             logger.error("❌ [Worker %s] Error executing task %s: %s", self.worker_id, task_id, e, exc_info=True)
-            self.db.complete_queued_task(task_id=task_id, status="FAILED", error_message=str(e))
+            is_retryable, category = classify_error(e)
+            attempts = task_record.get("attempts", 1)
+            max_attempts = task_record.get("max_attempts", 3)
+            
+            if is_retryable and attempts < max_attempts:
+                # Reasonable cause error (transient network, rate limit, timeout): re-queue for retry
+                logger.warning("🔄 [Worker %s] Task %s encountered retryable error [%s]. Re-queueing (%d/%d)...", self.worker_id, task_id, category, attempts, max_attempts)
+                self.db.client.table("task_queue").update({
+                    "status": "QUEUED",
+                    "claimed_by": None,
+                    "retryable": True,
+                    "last_error_category": category,
+                    "error_message": f"[{category}] {str(e)[:300]}"
+                }).eq("task_id", task_id).execute()
+            else:
+                # Non-retryable error (expired job, 404, missing profile facts) or exhausted retries
+                logger.error("🚫 [Worker %s] Task %s failed permanently [%s]. Not retryable.", self.worker_id, task_id, category)
+                self.db.complete_queued_task(task_id=task_id, status="FAILED", error_message=f"[{category}] {str(e)}")
+                self.db.client.table("task_queue").update({
+                    "retryable": False,
+                    "last_error_category": category
+                }).eq("task_id", task_id).execute()
+
             self.db.update_task_progress(
                 task_id=task_id,
                 status="ERROR",
                 duration_seconds=0,
                 usage={},
                 cost_usd=0,
-                summary=f"Worker error: {e}"
+                summary=f"Worker error [{category}]: {e}"
             )
         finally:
             self.active_task_id = None
