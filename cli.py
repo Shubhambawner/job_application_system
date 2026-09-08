@@ -6,7 +6,9 @@ from .tailor_engine import ResumeTailorEngine
 def main():
     parser = argparse.ArgumentParser(description="Job Resume Tailor Agent CLI")
     parser.add_argument("--job-id", help="Single job posting ID to tailor resume for")
-    parser.add_argument("--limit", type=int, default=5, help="Max pending jobs to tailor in batch")
+    parser.add_argument("--run-once", action="store_true", help="Run a single tailoring pass and exit")
+    parser.add_argument("--limit", type=int, default=5, help="Max pending jobs to tailor in one pass (default: 5)")
+    parser.add_argument("--poll-interval", type=int, default=15, help="Polling interval in seconds for daemon mode (default: 15s)")
     parser.add_argument("--title", help="Manual job title for standalone tailoring")
     parser.add_argument("--company", help="Manual company name for standalone tailoring")
     parser.add_argument("--jd-file", help="Path to text file containing job description")
@@ -23,9 +25,12 @@ def main():
         engine = ResumeTailorEngine()
         result = engine.tailor_resume(args.title, args.company, jd_text)
         print(json.dumps(result, indent=2))
-    else:
+    elif args.run_once:
         result = service.process_pending_jobs(limit=args.limit)
         print(json.dumps(result, indent=2))
+    else:
+        # Default mode: continuous pull-based daemon
+        service.start_daemon(poll_interval_seconds=args.poll_interval)
 
 if __name__ == "__main__":
     main()

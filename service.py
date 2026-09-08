@@ -158,3 +158,19 @@ class ResumeTailorService:
             "skipped": skipped_count,
             "failed": failed_count
         }
+
+    def start_daemon(self, poll_interval_seconds: int = 15):
+        """Runs continuous pull-based daemon monitoring for jobs needing tailored resumes."""
+        logger.info("Starting Job Resume Tailor Agent pull-daemon (poll_interval=%ds)...", poll_interval_seconds)
+        while True:
+            try:
+                stats = self.process_pending_jobs(limit=5)
+                if stats.get("total_pending", 0) > 0 and stats.get("tailored", 0) > 0:
+                    logger.info("Tailor daemon processed %d pending jobs (%d tailored, %d skipped, %d failed)",
+                                stats["total_pending"], stats["tailored"], stats["skipped"], stats["failed"])
+            except KeyboardInterrupt:
+                logger.info("Resume Tailor daemon interrupted. Exiting.")
+                break
+            except Exception as e:
+                logger.error("Error in resume tailor daemon loop: %s", e)
+            time.sleep(poll_interval_seconds)
