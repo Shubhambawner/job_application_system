@@ -18,7 +18,7 @@ import sys
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 if str(WORKSPACE_ROOT) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_ROOT))
-from shared.mail_draft_generate import MailDraftGenerator
+from shared.mail_draft import MailDraftGenerator
 from shared.system_mode import get_global_system_mode
 
 logger = logging.getLogger("ColdMailerService")
