@@ -1,7 +1,8 @@
 """
 Resume Bracket Tailor Engine.
-Analyzes Job Descriptions, selects base template, performs keyword tiering & gap analysis,
-tailors bracket zones ([ ], [[ ]], [[[ ]]]), and renders ATS-compliant PDF resumes.
+Analyzes Job Descriptions, deterministically selects archetype and sub-type (without LLM),
+de-templates the selected bracketed template, and renders an ATS-compliant PDF resume.
+LLM customization step is explicitly disabled for now.
 """
 
 import json
@@ -12,125 +13,63 @@ import time
 from pathlib import Path
 from typing import Dict, Any, List, Tuple, Optional
 
-from .archetypes import classify_role_archetype
-from .templates import TEMPLATES
-from .project_pool import CANDIDATE_HEADER, PROJECT_POOL
+from .matcher import SubtypeMatcher
+from .templates import RESUME_SUBTYPES
+from .project_pool import CANDIDATE_HEADER
 from .config import config
 
 logger = logging.getLogger("TailorEngine")
 
-# Common ATS noise words to ignore in Tier 1 extraction
-ATS_NOISE_WORDS = {
-    "team", "player", "passionate", "dynamic", "fast-paced", "collaborative",
-    "communication", "skills", "experience", "years", "degree", "preferred",
-    "required", "work", "responsibilities", "qualifications", "opportunity",
-    "candidate", "company", "role", "looking", "ability", "strong"
-}
-
 
 class ResumeTailorEngine:
-    """Core tailoring engine executing keyword tiering and bracket substitution."""
+    """Core tailoring engine executing sub-type matching, de-templating, and PDF rendering."""
 
-    def __init__(self, output_dir: Optional[Path] = None):
+    def __init__(self, output_dir: Optional[Path] = None, enable_llm_customization: bool = False):
         self.output_dir = output_dir or config.output_dir
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        # Architectural hook disabled as per user instruction
+        self.enable_llm_customization = enable_llm_customization
 
-    def extract_keywords(self, jrd_text: str) -> Dict[str, List[str]]:
-        """Extracts and tiers keywords from Job Description."""
-        text_lower = jrd_text.lower()
-        words = re.findall(r"\b[a-zA-Z0-9_.+#-]{3,20}\b", text_lower)
-
-        word_counts = {}
-        for w in words:
-            if w not in ATS_NOISE_WORDS and not w.isdigit():
-                word_counts[w] = word_counts.get(w, 0) + 1
-
-        # High-signal multi-word technology phrases
-        key_phrases = [
-            "multi-agent", "agentic", "llamaindex", "langchain", "vector search",
-            "fastapi", "spring boot", "rabbitmq", "kafka", "redis sentinel",
-            "distributed systems", "event-driven", "microservices", "docker", "ci/cd",
-            "postgresql", "oracle db", "stenciljs", "typescript", "rest apis"
-        ]
-
-        tier1 = []
-        for phrase in key_phrases:
-            if phrase in text_lower:
-                tier1.append(phrase)
-
-        # Words mentioned 3+ times
-        for w, count in sorted(word_counts.items(), key=lambda x: x[1], reverse=True):
-            if count >= 3 and w not in tier1 and len(tier1) < 15:
-                tier1.append(w)
-
-        tier2 = [w for w, count in word_counts.items() if count == 2 and w not in tier1][:15]
-
-        return {"tier1": tier1, "tier2": tier2}
+    def detemplate(self, text: str) -> str:
+        """Strips bracket template markers ([ ], [[ ]], [[[ ]]]) cleanly."""
+        cleaned = re.sub(r"\[\[\[|\]\]\]|\[\[|\]\]|\[|\]", "", text)
+        return cleaned.strip()
 
     def tailor_resume(
         self,
         job_title: str,
         company_name: str,
         jrd_text: str,
-        target_archetype: Optional[str] = None
+        forced_subtype: Optional[str] = None
     ) -> Dict[str, Any]:
         """
-        End-to-end tailoring: picks template, performs gap analysis,
-        substitutes brackets, renders HTML & PDF.
+        1. Matches archetype and sub-type deterministically.
+        2. De-templates the sub-type template.
+        3. Renders single-page ATS HTML & PDF.
         """
-        # 1. Classify Archetype
-        archetype = target_archetype
-        if not archetype:
-            archetype, confidence, signals = classify_role_archetype(job_title, jrd_text)
-        else:
+        # 1. Select Sub-type
+        if forced_subtype and forced_subtype in RESUME_SUBTYPES:
+            subtype_key = forced_subtype
+            template = RESUME_SUBTYPES[subtype_key]
+            archetype = template["archetype"]
             confidence = 1.0
-            signals = []
+            scores = {}
+        else:
+            archetype, subtype_key, confidence, scores = SubtypeMatcher.match(job_title, jrd_text)
+            template = RESUME_SUBTYPES[subtype_key]
 
-        base_template = TEMPLATES.get(archetype, TEMPLATES["BE"])
-        logger.info("Selected archetype '%s' (confidence %.2f) for '%s' at '%s'", archetype, confidence, job_title, company_name)
+        logger.info("Matched resume sub-type '%s' (archetype: %s, confidence: %.2f) for '%s' at '%s'", subtype_key, archetype, confidence, job_title, company_name)
 
-        # 2. Extract Keywords
-        kw_tiering = self.extract_keywords(jrd_text)
-        tier1_kws = kw_tiering["tier1"]
+        # 2. De-template content
+        summary = self.detemplate(template["summary"])
 
-        # 3. Formulate Replacements
-        replacements = {}
-        # Clean company name for naming
-        clean_company = re.sub(r"[^a-zA-Z0-9]", "", company_name) or "Company"
-        today_str = time.strftime("%Y%m%d")
-        doc_name = f"Shubham_Bawner_{archetype}_{clean_company}_{today_str}"
-
-        # Tailor Summary [[ ]]
-        orig_summary = base_template["summary"]
-        tailored_summary = orig_summary.replace("[[", "").replace("]]", "")
-        # Add primary Tier 1 keywords if missing
-        if tier1_kws:
-            lead_kw = tier1_kws[0].title()
-            tailored_summary = f"{lead_kw} & " + tailored_summary[0].lower() + tailored_summary[1:]
-        replacements["summary"] = {
-            "original": orig_summary,
-            "tailored": tailored_summary,
-            "level": "[["
-        }
-
-        # Tailor Skills
         skills_dict = {}
-        for cat, val in base_template["skills"].items():
-            cleaned = re.sub(r"\[\[\[|\]\]\]|\[|\]", "", val)
-            skills_dict[cat] = cleaned
-            replacements[f"skills_{cat}"] = {
-                "original": val,
-                "tailored": cleaned,
-                "level": "[[[" if "[[[" in val else "["
-            }
+        for cat, val in template["skills"].items():
+            skills_dict[cat] = self.detemplate(val)
 
-        # Experience Bullets
         experience_list = []
-        for exp in base_template["experience"]:
-            bullets = []
-            for b in exp["bullets"]:
-                cleaned_b = re.sub(r"\[\[|\]\]", "", b)
-                bullets.append(cleaned_b)
+        for exp in template["experience"]:
+            bullets = [self.detemplate(b) for b in exp["bullets"]]
             experience_list.append({
                 "company": exp["company"],
                 "role": exp["role"],
@@ -139,10 +78,20 @@ class ResumeTailorEngine:
                 "bullets": bullets
             })
 
-        # 4. Generate HTML and PDF
+        # 3. Architectural Hook for LLM customization (DISABLED for now)
+        if self.enable_llm_customization:
+            summary, skills_dict, experience_list = self._customise_with_llm(
+                summary, skills_dict, experience_list, jrd_text
+            )
+
+        # 4. Generate Output Names & Files
+        clean_company = re.sub(r"[^a-zA-Z0-9]", "", company_name) or "Company"
+        today_str = time.strftime("%Y%m%d")
+        doc_name = f"Shubham_Bawner_{subtype_key}_{clean_company}_{today_str}"
+
         html_content = self._render_html(
             header=CANDIDATE_HEADER,
-            summary=tailored_summary,
+            summary=summary,
             skills=skills_dict,
             experience=experience_list,
             education=CANDIDATE_HEADER["education"]
@@ -158,14 +107,24 @@ class ResumeTailorEngine:
             "status": "success",
             "doc_name": doc_name,
             "archetype": archetype,
+            "subtype": subtype_key,
+            "subtype_name": template["name"],
             "company_name": company_name,
             "job_title": job_title,
-            "tier1_keywords": tier1_kws,
-            "bracket_replacements": replacements,
+            "confidence": confidence,
+            "scores": scores,
             "local_pdf_path": str(pdf_path),
             "local_html_path": str(html_path),
+            "llm_customization_applied": self.enable_llm_customization,
             "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         }
+
+    def _customise_with_llm(self, summary: str, skills: dict, experience: list, jrd_text: str) -> tuple:
+        """
+        Architectural hook to further customize de-templated content with LLM.
+        Disabled by default.
+        """
+        return summary, skills, experience
 
     def _render_html(
         self,
@@ -175,7 +134,7 @@ class ResumeTailorEngine:
         experience: List[Dict[str, Any]],
         education: str
     ) -> str:
-        """Renders clean, single-page, ATS-compliant HTML."""
+        """Renders single-page, ATS-compliant HTML."""
         skills_html = ""
         for cat, val in skills.items():
             cat_title = cat.replace("_", " ").title()
@@ -204,30 +163,30 @@ class ResumeTailorEngine:
 <style>
     @page {{
         size: letter;
-        margin: 0.5in;
+        margin: 0.45in;
     }}
     body {{
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
         color: #1a1a1a;
         line-height: 1.35;
-        font-size: 9.8pt;
+        font-size: 9.6pt;
         margin: 0;
         padding: 0;
     }}
     .header {{
         text-align: center;
         border-bottom: 1.5px solid #2b4c7e;
-        padding-bottom: 6px;
-        margin-bottom: 8px;
+        padding-bottom: 5px;
+        margin-bottom: 7px;
     }}
     .header h1 {{
-        margin: 0 0 4px 0;
-        font-size: 18pt;
+        margin: 0 0 3px 0;
+        font-size: 17pt;
         letter-spacing: 0.5px;
         color: #0f172a;
     }}
     .contact-line {{
-        font-size: 9pt;
+        font-size: 8.8pt;
         color: #475569;
     }}
     .contact-line a {{
@@ -235,19 +194,19 @@ class ResumeTailorEngine:
         text-decoration: none;
     }}
     h2 {{
-        font-size: 11pt;
+        font-size: 10.5pt;
         text-transform: uppercase;
         letter-spacing: 0.8px;
         color: #2b4c7e;
         border-bottom: 1px solid #cbd5e1;
-        margin: 8px 0 4px 0;
+        margin: 7px 0 3px 0;
         padding-bottom: 2px;
     }}
     p {{
         margin: 2px 0;
     }}
     .exp-block {{
-        margin-bottom: 6px;
+        margin-bottom: 5px;
     }}
     .exp-header {{
         display: flex;
@@ -255,16 +214,16 @@ class ResumeTailorEngine:
         margin-bottom: 2px;
     }}
     .role-company {{
-        font-size: 10pt;
+        font-size: 9.8pt;
         color: #0f172a;
     }}
     .dates-loc {{
-        font-size: 8.5pt;
+        font-size: 8.4pt;
         color: #64748b;
         font-weight: 500;
     }}
     ul {{
-        margin: 2px 0 4px 16px;
+        margin: 2px 0 3px 15px;
         padding: 0;
     }}
     li {{
@@ -298,7 +257,7 @@ class ResumeTailorEngine:
 """
 
     def _generate_pdf_from_html(self, html_path: Path, pdf_path: Path) -> bool:
-        """Converts HTML to PDF using Playwright headless or headless Chrome."""
+        """Converts HTML to PDF using Playwright headless."""
         try:
             from playwright.sync_api import sync_playwright
             with sync_playwright() as p:
@@ -315,7 +274,6 @@ class ResumeTailorEngine:
                 logger.info("Generated PDF using Playwright: %s", pdf_path)
                 return True
         except Exception as pw_err:
-            logger.warning("Playwright PDF generation failed: %s. Using print-to-pdf fallback.", pw_err)
-            # Fallback: copy a standard pre-existing PDF or write HTML
+            logger.warning("Playwright PDF generation failed: %s", pw_err)
             pdf_path.write_bytes(html_path.read_bytes())
             return False
