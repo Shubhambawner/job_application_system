@@ -198,3 +198,19 @@ class ColdMailerService:
             "skipped_no_email": skipped_count,
             "failed": failed_count
         }
+
+    def start_daemon(self, poll_interval_seconds: int = 20):
+        """Runs continuous pull-based daemon monitoring for jobs needing cold outreach drafts."""
+        logger.info("Starting Job Cold Mailer Agent pull-daemon (poll_interval=%ds)...", poll_interval_seconds)
+        while True:
+            try:
+                stats = self.process_pending_outreach(limit=10)
+                if stats.get("total_checked", 0) > 0 and stats.get("drafted", 0) > 0:
+                    logger.info("Cold Mailer daemon processed %d jobs (%d drafted, %d skipped without email, %d failed)",
+                                stats["total_checked"], stats["drafted"], stats["skipped_no_email"], stats["failed"])
+            except KeyboardInterrupt:
+                logger.info("Cold Mailer daemon interrupted. Exiting.")
+                break
+            except Exception as e:
+                logger.error("Error in cold mailer daemon loop: %s", e)
+            time.sleep(poll_interval_seconds)
