@@ -244,5 +244,48 @@ class JobFilterService:
                 "tier": decision.company_tier
             })
 
-        logger.info("Batch filter complete: %d Approved, %d Rejected", stats["approved_yes"], stats["rejected_no"])
+        # Also check Supabase pending if available
+        if self.supabase:
+            try:
+                res = self.supabase.table("job_postings").select("*, companies(*)").is_("decision", "null").limit(limit).execute()
+                sb_jobs = res.data or []
+                for j in sb_jobs:
+                    comp_name = j.get("companies", {}).get("name") if isinstance(j.get("companies"), dict) else j.get("company_name", "")
+                    job_dict = {
+                        "source": j.get("source", "linkedin"),
+                        "source_job_id": j.get("source_job_id") or j.get("id"),
+                        "title": j.get("title", ""),
+                        "company_name": comp_name,
+                        "jrd_text": j.get("jrd_text", ""),
+                        "raw_apply_url": j.get("raw_apply_url") or j.get("apply_url"),
+                        "apply_url": j.get("apply_url"),
+                        "metadata": j.get("metadata") or {}
+                    }
+                    dec = self.filter_and_record_job(j.get("id"), job_dict)
+                    if dec.decision == "YES":
+                        stats["approved_yes"] += 1
+                    else:
+                        stats["rejected_no"] += 1
+                    stats["total"] += 1
+            except Exception as sb_err:
+                logger.debug("Supabase pending fetch note: %s", sb_err)
+
+        logger.info("Filter pass complete: %d Approved, %d Rejected", stats["approved_yes"], stats["rejected_no"])
         return stats
+
+    def start_daemon(self, poll_interval_seconds: int = 15):
+        """
+        Runs continuous pull-based daemon monitoring for newly scraped jobs needing filtering.
+        """
+        logger.info("Starting Job Filter Agent pull-daemon (poll_interval=%ds)...", poll_interval_seconds)
+        while True:
+            try:
+                stats = self.process_all_pending_jobs(limit=25)
+                if stats.get("total", 0) > 0:
+                    logger.info("Filter daemon processed %d jobs (%d YES, %d NO)", stats["total"], stats["approved_yes"], stats["rejected_no"])
+            except KeyboardInterrupt:
+                logger.info("Filter daemon interrupted. Exiting.")
+                break
+            except Exception as e:
+                logger.error("Error in filter daemon loop: %s", e)
+            time.sleep(poll_interval_seconds)
