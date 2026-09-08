@@ -78,20 +78,26 @@ class ResumeTailorService:
         subtype = tailor_result.get("subtype")
 
         # 1. Insert into Supabase tailored_resumes table
+        edit_url = tailor_result.get("edit_url")
+        pdf_url = tailor_result.get("pdf_url") or pdf_path
         db_payload = {
             "job_posting_id": job_id,
             "company_name": company_name,
             "role_title": title,
             "template_name": subtype,
             "local_path": pdf_path,
-            "pdf_url": pdf_path,
+            "pdf_url": pdf_url,
             "metadata": {
                 "doc_name": doc_name,
+                "doc_id": tailor_result.get("doc_id"),
+                "edit_url": edit_url,
+                "pdf_url": pdf_url,
                 "archetype": archetype,
                 "subtype": subtype,
                 "subtype_name": tailor_result.get("subtype_name"),
                 "confidence": tailor_result.get("confidence"),
-                "scores": tailor_result.get("scores")
+                "scores": tailor_result.get("scores"),
+                "replacements_applied": tailor_result.get("replacements_applied")
             }
         }
         self.supabase.table("tailored_resumes").insert(db_payload).execute()
@@ -108,19 +114,22 @@ class ResumeTailorService:
             apply_url = job.get("apply_url")
             if apply_url:
                 self.supabase.table("task_queue").update({
-                    "resume_url": pdf_path
+                    "resume_url": pdf_url or pdf_path
                 }).eq("job_url", apply_url).execute()
         except Exception as q_err:
             logger.debug("Task queue update optional: %s", q_err)
 
-        logger.info("Tailored resume completed for %s (%s) -> sub-type: %s", company_name, title, subtype)
+        logger.info("Tailored resume completed for %s (%s) -> sub-type: %s, Google Doc: %s", company_name, title, subtype, edit_url)
         return {
             "status": "success",
             "job_id": job_id,
             "company_name": company_name,
             "archetype": archetype,
             "subtype": subtype,
-            "pdf_path": pdf_path
+            "pdf_path": pdf_path,
+            "pdf_url": pdf_url,
+            "edit_url": edit_url,
+            "doc_id": tailor_result.get("doc_id")
         }
 
     def process_pending_jobs(self, limit: int = 5) -> Dict[str, Any]:

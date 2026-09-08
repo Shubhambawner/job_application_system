@@ -18,15 +18,23 @@ from .templates import RESUME_SUBTYPES
 from .project_pool import CANDIDATE_HEADER
 from .config import config
 
+# Shared ecosystem imports
+import sys
+_root = Path(__file__).resolve().parent.parent
+if str(_root) not in sys.path:
+    sys.path.insert(0, str(_root))
+from shared.resume_customizer import ResumeCustomizerClient
+
 logger = logging.getLogger("TailorEngine")
 
 
 class ResumeTailorEngine:
-    """Core tailoring engine executing sub-type matching, de-templating, and PDF rendering."""
+    """Core tailoring engine executing sub-type matching, de-templating, and cloud Google Docs PDF export."""
 
     def __init__(self, output_dir: Optional[Path] = None, enable_llm_customization: bool = False):
         self.output_dir = output_dir or config.output_dir
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.client = ResumeCustomizerClient(output_dir=self.output_dir)
         # Architectural hook disabled as per user instruction
         self.enable_llm_customization = enable_llm_customization
 
@@ -45,7 +53,8 @@ class ResumeTailorEngine:
         """
         1. Matches archetype and sub-type deterministically.
         2. De-templates the sub-type template.
-        3. Renders single-page ATS HTML & PDF.
+        3. Invokes Google Docs customizer (copy_template_replace_text_bulk) to create
+           the cloud Google Doc and export the ATS PDF.
         """
         # 1. Select Sub-type
         if forced_subtype and forced_subtype in RESUME_SUBTYPES:
@@ -84,24 +93,44 @@ class ResumeTailorEngine:
                 summary, skills_dict, experience_list, jrd_text
             )
 
-        # 4. Generate Output Names & Files
+        # 4. Build Replacements Array matching Claude skill copy_template_replace_text_bulk
+        replacements = []
+
+        # Summary replacement
+        if "[" in template["summary"]:
+            replacements.append({
+                "find": template["summary"],
+                "replace": summary
+            })
+
+        # Skills replacements
+        for cat, orig_val in template["skills"].items():
+            if "[" in orig_val:
+                replacements.append({
+                    "find": orig_val,
+                    "replace": skills_dict[cat]
+                })
+
+        # Experience bullet replacements
+        for exp_idx, exp in enumerate(template["experience"]):
+            for b_idx, orig_bullet in enumerate(exp["bullets"]):
+                if "[" in orig_bullet:
+                    replacements.append({
+                        "find": orig_bullet,
+                        "replace": experience_list[exp_idx]["bullets"][b_idx]
+                    })
+
+        # 5. Generate Target Document Name & Call Google Docs Customizer
         clean_company = re.sub(r"[^a-zA-Z0-9]", "", company_name) or "Company"
         today_str = time.strftime("%Y%m%d")
         doc_name = f"Shubham_Bawner_{subtype_key}_{clean_company}_{today_str}"
+        source_template = f"{archetype} template"
 
-        html_content = self._render_html(
-            header=CANDIDATE_HEADER,
-            summary=summary,
-            skills=skills_dict,
-            experience=experience_list,
-            education=CANDIDATE_HEADER["education"]
+        customizer_res = self.client.copy_template_replace_text_bulk(
+            source=source_template,
+            target=doc_name,
+            replacements=replacements
         )
-
-        html_path = self.output_dir / f"{doc_name}.html"
-        pdf_path = self.output_dir / f"{doc_name}.pdf"
-
-        html_path.write_text(html_content, encoding="utf-8")
-        self._generate_pdf_from_html(html_path, pdf_path)
 
         return {
             "status": "success",
@@ -113,8 +142,12 @@ class ResumeTailorEngine:
             "job_title": job_title,
             "confidence": confidence,
             "scores": scores,
-            "local_pdf_path": str(pdf_path),
-            "local_html_path": str(html_path),
+            "doc_id": customizer_res.get("doc_id"),
+            "edit_url": customizer_res.get("edit_url"),
+            "pdf_url": customizer_res.get("pdf_url"),
+            "local_pdf_path": customizer_res.get("local_pdf_path"),
+            "mode": customizer_res.get("mode"),
+            "replacements_applied": customizer_res.get("replacements_applied", []),
             "llm_customization_applied": self.enable_llm_customization,
             "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         }
