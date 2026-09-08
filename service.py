@@ -141,3 +141,19 @@ class JobEnrichmentService:
             "enriched": enriched_count,
             "emails_found": emails_count
         }
+
+    def start_daemon(self, poll_interval_seconds: int = 20):
+        """Runs continuous pull-based daemon monitoring for jobs needing contact/email enrichment."""
+        logger.info("Starting Job Enrichment Agent pull-daemon (poll_interval=%ds)...", poll_interval_seconds)
+        while True:
+            try:
+                stats = self.process_pending_enrichments(limit=10)
+                if stats.get("total_processed", 0) > 0:
+                    logger.info("Enrichment daemon processed %d jobs (%d enriched, %d emails found)",
+                                stats["total_processed"], stats["enriched"], stats["emails_found"])
+            except KeyboardInterrupt:
+                logger.info("Enrichment daemon interrupted. Exiting.")
+                break
+            except Exception as e:
+                logger.error("Error in enrichment daemon loop: %s", e)
+            time.sleep(poll_interval_seconds)
