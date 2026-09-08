@@ -11,6 +11,14 @@ from .company_matcher import CompanyMatcher
 from .yoe_extractor import YOEExtractor
 from .compensation_finder import CompensationFinder
 
+# Shared ecosystem imports
+import sys
+_root = Path(__file__).resolve().parent.parent
+if str(_root) not in sys.path:
+    sys.path.insert(0, str(_root))
+from shared.queue_manager import ResilientQueueManager
+from shared.system_mode import get_global_system_mode
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("JobFilterAgent")
 
@@ -174,11 +182,16 @@ class JobFilterService:
             jobs[job_key]["metadata"]["filter_decision"] = decision.to_dict()
             self._save_jobs(jobs)
 
-        # 2. Update Supabase job_postings
+        # 2. Update Supabase job_postings with decision tracking fields
         if self.supabase:
             try:
                 self.supabase.table("job_postings").update({
                     "status": new_status,
+                    "decision": decision.decision,
+                    "decision_reason": decision.reason,
+                    "decision_explanation": decision.explanation,
+                    "matched_tier": decision.company_tier,
+                    "extracted_yoe": decision.extracted_yoe,
                     "metadata": {
                         **(job.get("metadata") or {}),
                         "filter_decision": decision.to_dict()
@@ -187,20 +200,17 @@ class JobFilterService:
             except Exception as e:
                 logger.error("Supabase job_postings update error: %s", e)
 
-        # 3. If YES, enqueue into Supabase task_queue for Application Agent
+        # 3. If YES, enqueue into Supabase task_queue via ResilientQueueManager
         if decision.decision == "YES" and self.supabase:
             apply_url = job.get("raw_apply_url") or job.get("apply_url")
             if apply_url:
                 try:
-                    task_id = f"task_{job.get('source_job_id')}_{int(time.time())}"
-                    self.supabase.table("task_queue").upsert({
-                        "task_id": task_id,
-                        "job_url": apply_url,
-                        "mode": "test",
-                        "status": "QUEUED",
-                        "priority": 1 if decision.reason == "TIER1_ALLOWLIST" else 0
-                    }, on_conflict="task_id").execute()
-                    logger.info("Enqueued approved job to Supabase task_queue: %s (URL: %s)", task_id, apply_url)
+                    queue_mgr = ResilientQueueManager()
+                    queue_mgr.enqueue_application_task(
+                        job_url=apply_url,
+                        priority=2 if decision.reason == "TIER1_ALLOWLIST" else 1
+                    )
+                    logger.info("Enqueued approved job to Supabase task_queue: URL=%s", apply_url)
                 except Exception as e:
                     logger.error("Failed to enqueue into task_queue: %s", e)
 
