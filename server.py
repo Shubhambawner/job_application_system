@@ -81,9 +81,17 @@ async def get_mode():
     return {"mode": get_global_system_mode()}
 
 
+from pydantic import BaseModel
+
+class ModePayload(BaseModel):
+    mode: str
+
 @app.post("/api/mode")
-async def update_mode(mode: str = Query(..., regex="^(dev|prod)$")):
-    success = set_global_system_mode(mode)
+async def update_mode(payload: Optional[ModePayload] = None, mode: Optional[str] = None):
+    target_mode = (payload.mode if payload else mode or "dev").lower().strip()
+    if target_mode not in ["dev", "prod"]:
+        target_mode = "dev"
+    success = set_global_system_mode(target_mode)
     return {"status": "success" if success else "error", "mode": get_global_system_mode()}
 
 
