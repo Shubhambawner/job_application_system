@@ -156,16 +156,49 @@
   // 7. JRD (Job Role Description)
   let jrdText = null;
   let jrdHtml = null;
-  const descEl = document.querySelector('[data-testid="expandable-text-box"], [id*="AboutTheJob"], .job-details-jobs-unified-top-card__description, .jobs-description__content');
-  if (descEl) {
-    jrdText = normText(descEl);
-    jrdHtml = descEl.innerHTML;
-  } else {
-    const headings = [...document.querySelectorAll('h2, h3')];
+
+  const descSelectors = [
+    '.jobs-description__content',
+    '[data-testid="expandable-text-box"]',
+    '.show-more-less-html__markup',
+    '.jobs-box__html-content',
+    '#job-details',
+    '[id*="AboutTheJob"]',
+    '.job-details-jobs-unified-top-card__description',
+    'article[class*="job-description"]'
+  ];
+
+  for (const sel of descSelectors) {
+    const el = document.querySelector(sel);
+    if (el) {
+      const txt = normText(el);
+      if (txt && txt.length > 50) {
+        jrdText = txt;
+        jrdHtml = el.innerHTML;
+        break;
+      }
+    }
+  }
+
+  if (!jrdText) {
+    const headings = [...document.querySelectorAll('h2, h3, h4')];
     const aboutHeader = headings.find(h => /^About the job/i.test(normText(h)));
-    if (aboutHeader && aboutHeader.parentElement) {
-      jrdText = normText(aboutHeader.parentElement);
-      jrdHtml = aboutHeader.parentElement.innerHTML;
+    if (aboutHeader) {
+      // Check next sibling element or parent's next sibling
+      const candidateSibling = aboutHeader.nextElementSibling || aboutHeader.parentElement?.nextElementSibling;
+      if (candidateSibling && normText(candidateSibling)?.length > 50) {
+        jrdText = normText(candidateSibling);
+        jrdHtml = candidateSibling.innerHTML;
+      } else {
+        const parentContainer = aboutHeader.closest('section') || aboutHeader.closest('article') || aboutHeader.parentElement?.parentElement;
+        if (parentContainer) {
+          const txt = normText(parentContainer);
+          if (txt && txt.length > 50) {
+            jrdText = txt;
+            jrdHtml = parentContainer.innerHTML;
+          }
+        }
+      }
     }
   }
 

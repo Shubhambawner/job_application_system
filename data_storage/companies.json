@@ -3,15 +3,15 @@
     "name": "Hewlett Packard Enterprise",
     "url": "https://www.linkedin.com/company/hewlett-packard-enterprise/life/",
     "domain": null,
-    "logo_url": "https://media.licdn.com/dms/image/v2/D4E0BAQG3eeRIFGMG9g/company-logo_100_100/B4EZdkxlEZH0AU-/0/1749742408362/hewlett_packard_enterprise_logo?e=1790208000&v=beta&t=4D-aJEtvzV-TA6vFYOlpqWw-W6nwf4-9yfE9F-kyWSE",
-    "updated_at": "2026-09-06T18:56:23.550688"
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4E0BAQG3eeRIFGMG9g/company-logo_100_100/B4EZdkxlEZH0AU-/0/1749742408362/hewlett_packard_enterprise_logo?e=1790812800&v=beta&t=_xn9p0VBSVElEcKxsoHAtirAbtDvvhGn9N28kEQLFI0",
+    "updated_at": "2026-09-10T04:34:02.201802"
   },
   "apple": {
     "name": "Apple",
     "url": "https://www.linkedin.com/company/apple/life/",
     "domain": null,
-    "logo_url": "https://media.licdn.com/dms/image/v2/C560BAQHdAaarsO-eyA/company-logo_100_100/company-logo_100_100/0/1630637844948/apple_logo?e=1790208000&v=beta&t=utdP1Kqc2WBFM1vbKAUq8BiC2nwb7qi6PgjkgS-Pmrs",
-    "updated_at": "2026-09-06T18:56:32.980309"
+    "logo_url": "https://media.licdn.com/dms/image/v2/C560BAQHdAaarsO-eyA/company-logo_100_100/company-logo_100_100/0/1630637844948/apple_logo?e=1790812800&v=beta&t=QbJrldgvFIulvGXtAUWDj1KA9q5cnjJzEhyzvdqJkdE",
+    "updated_at": "2026-09-10T04:38:34.203699"
   },
   "quietspark": {
     "name": "QuietSpark",
@@ -31,7 +31,238 @@
     "name": "KPMG India",
     "url": "https://www.linkedin.com/company/kpmgindia/life/",
     "domain": null,
-    "logo_url": "https://media.licdn.com/dms/image/v2/D4D0BAQHIpYzIxl3Tzw/company-logo_100_100/company-logo_100_100/0/1725976856949/kpmgindia_logo?e=1790208000&v=beta&t=-X-zfR1l7cYuT_3chRljK_us_dtluu3ioRZc19e9CpI",
-    "updated_at": "2026-09-06T19:47:59.319260"
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4D0BAQHIpYzIxl3Tzw/company-logo_100_100/company-logo_100_100/0/1725976856949/kpmgindia_logo?e=1790812800&v=beta&t=M3dH9YSMkpaeCKMzzqSO2KuA0antxbSE9pMBfqLyIFE",
+    "updated_at": "2026-09-10T04:34:37.122874"
+  },
+  "resultflow": {
+    "name": "ResultFlow",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4D0BAQGuYTs-cGfg9Q/company-logo_100_100/B4DZziauczIcAQ-/0/1773325183401/resultflow_logo?e=1790208000&v=beta&t=DlzWI6owXXliY_5iwcgRWddm79unARcRWKyBlPLPKHk",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "flash ai": {
+    "name": "Flash AI",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQEngCwFrCHM5w/company-logo_100_100/B56ZkKsKxWHkAQ-/0/1756820975301/askflashai_logo?e=1790208000&v=beta&t=iauAj32P6UuzSPrkVjVagpHERkw_BTxX9nQybmT3Hx0",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "qubrid ai": {
+    "name": "Qubrid AI",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQEL6Ve2CjrNJA/company-logo_100_100/B56Z4tRjSPHEAI-/0/1778876036481/qubrid_logo?e=1790208000&v=beta&t=rSZjUyQaGFddDQSLvXTL0TsjjDH4cBaekeoXI--VDpU",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "antrino labs": {
+    "name": "Antrino Labs",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4D0BAQHChW3hjxZYqw/company-logo_100_100/B4DZ_rkCgsIwAI-/0/1786363521424/antrino_labs_logo?e=1790208000&v=beta&t=ghsbEROFvqVWY9dpTB6ihU7E7C7clNyFv02TOooYX_0",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "refold ai": {
+    "name": "Refold AI",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQGIOK4MNpznIg/company-logo_100_100/B56Zh1WWYkG4AQ-/0/1754315450362/refoldai_logo?e=1790208000&v=beta&t=0YOrEOA1_oCDwEw1adx3G_gT0hdnIpF_Y2V8OeNO51c",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "superleap ai crm": {
+    "name": "Superleap AI CRM",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQFS5I7qtjwplw/company-logo_100_100/B56Zavkd._GUAQ-/0/1746702296301/superleapai_logo?e=1790208000&v=beta&t=i0hZ0ddPmkY-5NWvKzBT1L_zL9PQWKbAdjai8G6yFdI",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "geidea": {
+    "name": "geidea",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4E0BAQEIbGBWcDqqTg/company-logo_100_100/B4EZ9KusLSHkAI-/0/1783665181750/geidea_logo?e=1790208000&v=beta&t=byFyJIu5QkiLyIr58IRhIPqvJzMcjRoqRg8GKX_XnR0",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "infosys": {
+    "name": "Infosys",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQEv67uGFge5Sw/company-logo_100_100/B56ZfEsEVpHoAU-/0/1751351576332/infosys_logo?e=1790208000&v=beta&t=qGBNXWJy5p3TcOAJmoWKG8px69RzHxqBVlP4mbSZIMU",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "jnaara": {
+    "name": "Jnaara",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQGU6ua7RxD3ng/company-logo_100_100/B56ZtpH0IXGwAQ-/0/1766995215301/jnaara_logo?e=1790208000&v=beta&t=4tv3HfgzoDtBb6KK03uO2FHaontW9TtK3xwdWcXxr5I",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "tata consultancy services": {
+    "name": "Tata Consultancy Services",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4D0BAQGsGR9p4ikS5w/company-logo_100_100/company-logo_100_100/0/1708946550425/tata_consultancy_services_logo?e=1790208000&v=beta&t=sSRGPe9MoRVqny4n4JI_DSwNgR5lyiEf7wybWMbUSw8",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "delta technology hub": {
+    "name": "Delta Technology Hub",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQEewbvOPZqZyA/company-logo_100_100/company-logo_100_100/0/1701253391069/delta_technology_hub_logo?e=1790208000&v=beta&t=QyXSchSDCMDt7lx3vEeVYtURk6yH_yyVxJNNE7tJAeE",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "scry ai": {
+    "name": "Scry AI",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQESmTFJxqiNOw/company-logo_100_100/company-logo_100_100/0/1706685081027/scryai_logo?e=1790208000&v=beta&t=DbGsjV0fGvQEEi6n40fFh1xAI1btPxpUF5Hk2h4EQRM",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "star software": {
+    "name": "Star Software",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQEwDW4YVIF0RQ/company-logo_100_100/company-logo_100_100/0/1704714344595/starsoftware_official_logo?e=1790208000&v=beta&t=Tzcdrhr4zfkGtCnkKCyRIyAkrvQpxQa5Zou1nrp8U4w",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "aimleap": {
+    "name": "AIMLEAP",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4D0BAQHL5t134kvHvg/company-logo_100_100/company-logo_100_100/0/1737964830582/aimleap_logo?e=1790208000&v=beta&t=0OJdw1HqCguxpY8YcfoewJ09ehPF-piRg-2ri_k4JAI",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "dhl": {
+    "name": "DHL",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4E0BAQFXbWOxJjor2g/company-logo_100_100/B4EZ8c1XjfKQAI-/0/1782895180232/dhl_logo?e=1790208000&v=beta&t=pqcE7d-j-mqFvqPCfV9LG8N5XU9I7Ir_uEBziaetSKI",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "accenture in india": {
+    "name": "Accenture in India",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4E0BAQHYzTce8ZeOzw/company-logo_100_100/B4EZ6lVj6oIoAI-/0/1780890353567/accentureindia_logo?e=1790208000&v=beta&t=Y7UrJ0fKFIn3gg-Ab4NpAcCYrZ4UvN_F0W13NxPNQtg",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "ontic": {
+    "name": "Ontic",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/C4D0BAQHMmKjB18VZCw/company-logo_100_100/company-logo_100_100/0/1630571509948/ontic_technologies_logo?e=1790208000&v=beta&t=y-AEXeVLdeOUfvyupNBvvk5JQntKckpBeRIz0EVyIts",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "lascade": {
+    "name": "Lascade",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQFhFggmbqwCgA/company-logo_100_100/company-logo_100_100/0/1687660228910?e=1790208000&v=beta&t=FTFiBr3-tHiZNMwVgMMAnXzyXWJL1C7htZOiGF_Ae4o",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "adobe": {
+    "name": "Adobe",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQHilaKdJueUVg/company-logo_100_100/B56ZodIp56HUAU-/0/1761425400481?e=1790208000&v=beta&t=xSi8mEqBGL0Ox-gJ6E3neYmfjf330LXiV-Z0dicyUjk",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "supersei.ai": {
+    "name": "Supersei.ai",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4E0BAQGPMirqQUSL4A/company-logo_100_100/B4EZ.vbLBeJUAM-/0/1785354564239/supersei_ai_logo?e=1790208000&v=beta&t=UR1rkkTDBJp9eFHScx-eM3-HD3l_HRTgJA5oJFTmEPs",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "earnanywhere staffing": {
+    "name": "EarnAnywhere Staffing",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4E0BAQGHNM8Sn3AfHw/company-logo_100_100/B4EZvco9uLGoAQ-/0/1768933285255?e=1790208000&v=beta&t=G6R2cgg6ALQxL5I3af_e54wT47tKnfdxKPg5xZW59mQ",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "atlasone": {
+    "name": "AtlasOne",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4D0BAQEcYv-h8RR7sQ/company-logo_100_100/B4DaAQvk6BIIAI-/0/1786987302759/atlasagents_logo?e=1790208000&v=beta&t=8pr4Q7mi4bYxJ6tvD14rYSCIlRepaKvJVzhdI4RDiFs",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "glitter technology ventures pvt. ltd.": {
+    "name": "Glitter Technology Ventures Pvt. Ltd.",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQF1fyoeypzYnw/company-logo_100_100/B56ZybDC2SIwAQ-/0/1772127793281/glitter_technology_ventures_logo?e=1790208000&v=beta&t=f1duuT8guZmCZ4VCmlOc9TcbQlAnwmd4wCAO1G0Rw40",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "ambient security": {
+    "name": "Ambient Security",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQHNGPnL0nDBow/company-logo_100_100/B56aAIsm57JMAI-/0/1786852307153/ambient_security_logo?e=1790208000&v=beta&t=pdyGZpHXoHWm3CCRUUcdGf7iIPlof_AdR-HD5P5AIIM",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "azithropic": {
+    "name": "Azithropic",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4E0BAQGO2lxwE4TBEw/company-logo_100_100/B4EZd3jaSsHgAU-/0/1750057461639/azithropic_logo?e=1790208000&v=beta&t=4kySL7wt60bZOCHImbfKqQl1cwzHHUw_SLz7jQkOEQQ",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "celonis": {
+    "name": "Celonis",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4E0BAQE0L5GhxS7LqQ/company-logo_100_100/B4EZgOn4TlHoAU-/0/1752591992540/celonis_logo?e=1790208000&v=beta&t=jKyNKaNkYNLjXOqyITDuTeFs-0qcNed0FzgkLkeUr5M",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "moody's corporation": {
+    "name": "Moody's Corporation",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQEkIGr8N7NFEQ/company-logo_100_100/company-logo_100_100/0/1709738075471/moodys_corporation_logo?e=1790208000&v=beta&t=ZrL84KbgT8MlkEWDvaMXbyG9_RXWG_WKCB8EGnWHTK0",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "natwest group": {
+    "name": "NatWest Group",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/C4E0BAQEA8k9x0NLXVw/company-logo_100_100/company-logo_100_100/0/1658409007559/natwest_group_logo?e=1790208000&v=beta&t=LYgkQt04Y-5LG24hFChW-j5DbY3QKQgUEl7uvATOi5g",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "cisco": {
+    "name": "Cisco",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQFYnR_Zrm87Dg/company-logo_100_100/B56ZnMyVr4HUAQ-/0/1760077372453/cisco_logo?e=1790208000&v=beta&t=QPE38GfsU2BbCSffaM0Iv_XB9aSPLQkWSIg7zbbgxBQ",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "cura | ai travel agent": {
+    "name": "Cura | AI Travel Agent",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4D0BAQEUR48EBpUeoA/company-logo_100_100/B4DaAZqQ3EHQAM-/0/1787136904884/joincuraclub_logo?e=1790208000&v=beta&t=XNOqtXnFXGlkpMkP0E8uf0xf3m-FQFZcSI3Rey56vGs",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "citi": {
+    "name": "Citi",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D4E0BAQFgF4xtqyXBcg/company-logo_100_100/company-logo_100_100/0/1719257286385/citi_logo?e=1790208000&v=beta&t=CtD8BClzDDUqUBzepUE3KSI3nnb2_XXejZ-FhDOvht4",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "xuman.ai": {
+    "name": "Xuman.AI",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQFCYqSyWhkMFQ/company-logo_100_100/B56ZvzelKkGYAQ-/0/1769316438954/xuman_ai_logo?e=1790208000&v=beta&t=DCVxGjkoRPm_FzMXk_84Zs32k_4nmQBokMmDmgC0VK4",
+    "updated_at": "2026-09-10T04:32:24.429823"
+  },
+  "atlas (ai for accountants)": {
+    "name": "Atlas (AI for accountants)",
+    "url": null,
+    "domain": null,
+    "logo_url": "https://media.licdn.com/dms/image/v2/D560BAQGQzkt-2TuoyQ/company-logo_100_100/B56Z1STD3VKgAQ-/0/1775202222233/atlasailabs_logo?e=1790208000&v=beta&t=-uiJuPE7LkWsGHiAUQsJRiEM-vQvjB3ab3shswoK5Rw",
+    "updated_at": "2026-09-10T04:32:24.429823"
   }
 }

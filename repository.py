@@ -83,23 +83,51 @@ class JobRepository:
         }
         self._save_json(self.jobs_file, jobs)
 
+        # Cache company locally if available
+        if summary.company_name and summary.company_name != "Unknown Company":
+            companies = self._load_json(self.companies_file)
+            c_key = summary.company_name.strip().lower()
+            if c_key not in companies:
+                companies[c_key] = {
+                    "name": summary.company_name,
+                    "url": None,
+                    "domain": None,
+                    "logo_url": summary.logo_url,
+                    "updated_at": datetime.utcnow().isoformat()
+                }
+                self._save_json(self.companies_file, companies)
+
         # Sync to Supabase if table exists
         if self.supabase:
             try:
+                comp_id = None
+                if summary.company_name and summary.company_name != "Unknown Company":
+                    c_res = self.supabase.table("companies").upsert({
+                        "name": summary.company_name,
+                        "logo_url": summary.logo_url
+                    }, on_conflict="name").execute()
+                    if c_res.data:
+                        comp_id = c_res.data[0].get("id")
+                    else:
+                        fc = self.supabase.table("companies").select("id").eq("name", summary.company_name).limit(1).execute()
+                        if fc.data:
+                            comp_id = fc.data[0].get("id")
+
                 payload = {
                     "source": source,
                     "source_job_id": summary.job_id,
                     "title": summary.title,
+                    "company_id": comp_id,
+                    "company_name": summary.company_name,
                     "location": summary.location,
                     "apply_type": "easy_apply" if summary.easy_apply else "external",
                     "apply_url": f"https://www.linkedin.com/jobs/view/{summary.job_id}/",
                     "posted_time_raw": summary.posted_relative,
-                    "status": "INDEXED"
+                    "status": existing.get("status", "INDEXED")
                 }
                 self.supabase.table("job_postings").upsert(payload, on_conflict="source,source_job_id").execute()
             except Exception as e:
-                # Table might not exist yet; silently fall back to local store
-                pass
+                logger.debug("Supabase summary sync error: %s", e)
 
     def save_job_detail(self, detail: ScrapedJobDetail) -> None:
         """Upserts Stage 2 enriched job details with companies, agencies, and contacts."""
@@ -218,6 +246,7 @@ class JobRepository:
                 "source_job_id": detail.job_id,
                 "title": detail.title,
                 "company_id": comp_id,
+                "company_name": detail.company.name,
                 "agency_id": agency_id,
                 "location": detail.location,
                 "workplace_type": detail.workplace_type,
@@ -312,8 +341,23 @@ class JobRepository:
             logger.warning("Supabase client not initialized; cannot sync.")
             return stats
 
-        # 1. Sync Companies
+        # 1. Sync Companies (from companies.json AND job_postings.json)
         companies = self._load_json(self.companies_file)
+        jobs = self._load_json(self.jobs_file)
+        for j in jobs.values():
+            c_name = j.get("company_name")
+            if c_name and c_name != "Unknown Company":
+                c_key = c_name.strip().lower()
+                if c_key not in companies:
+                    companies[c_key] = {
+                        "name": c_name,
+                        "url": None,
+                        "domain": None,
+                        "logo_url": j.get("logo_url"),
+                        "updated_at": datetime.utcnow().isoformat()
+                    }
+        self._save_json(self.companies_file, companies)
+
         company_id_map = {}
         for c in companies.values():
             try:
@@ -325,6 +369,10 @@ class JobRepository:
                 }, on_conflict="name").execute()
                 if res.data:
                     company_id_map[c.get("name")] = res.data[0].get("id")
+                else:
+                    fc = self.supabase.table("companies").select("id").eq("name", c.get("name")).limit(1).execute()
+                    if fc.data:
+                        company_id_map[c.get("name")] = fc.data[0].get("id")
                 stats["companies"] += 1
             except Exception as e:
                 logger.debug("Supabase company sync error: %s", e)
@@ -355,7 +403,6 @@ class JobRepository:
                 logger.debug("Supabase contact sync error: %s", e)
 
         # 3. Sync Jobs
-        jobs = self._load_json(self.jobs_file)
         for j in jobs.values():
             try:
                 c_name = j.get("company_name")
@@ -365,6 +412,7 @@ class JobRepository:
                     "source_job_id": j.get("source_job_id"),
                     "title": j.get("title"),
                     "company_id": cid,
+                    "company_name": c_name,
                     "location": j.get("location"),
                     "workplace_type": j.get("workplace_type"),
                     "employment_type": j.get("employment_type"),
