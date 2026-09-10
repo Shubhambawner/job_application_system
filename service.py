@@ -90,11 +90,22 @@ class DashboardDataService:
         """Fetches jobs list with linked companies."""
         if not self.supabase:
             return []
-        query = self.supabase.table("job_postings").select("*, companies(name, domain)").order("created_at", desc=True).limit(limit)
+        query = self.supabase.table("job_postings").select("*, companies(name, domain, logo_url, website_url)").order("created_at", desc=True).limit(limit)
         if decision:
             query = query.eq("decision", decision)
         res = query.execute()
         return res.data or []
+
+    def get_job_by_id(self, job_id: str) -> Optional[Dict[str, Any]]:
+        """Fetches single job with full JD, company info, and recruiter links."""
+        if not self.supabase:
+            return None
+        query = self.supabase.table("job_postings").select("*, companies(*), job_recruiter_links(*, contacts(*))").limit(1)
+        if "-" in job_id and len(job_id) > 20:
+            res = query.eq("id", job_id).execute()
+        else:
+            res = query.eq("source_job_id", job_id).execute()
+        return res.data[0] if res.data else None
 
     def get_contacts(self, limit: int = 50) -> List[Dict[str, Any]]:
         """Fetches recruiter contacts."""

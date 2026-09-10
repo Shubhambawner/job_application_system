@@ -56,6 +56,80 @@ async def get_jobs(limit: int = 50, decision: Optional[str] = None):
     return service.get_jobs(limit=limit, decision=decision)
 
 
+@app.get("/api/jobs/{job_id}")
+async def get_job_detail(job_id: str):
+    job = service.get_job_by_id(job_id)
+    if not job:
+        return {"error": "Job not found"}
+    return job
+
+
+@app.post("/api/jobs/{job_id}/enrich")
+async def enrich_job(job_id: str):
+    """Enriches a specific job posting on-demand with full JD and company contacts."""
+    try:
+        from job_search_system.linkedin_source import LinkedInJobSource
+        from job_search_system.repository import JobRepository
+
+        repo = JobRepository()
+        source = LinkedInJobSource()
+
+        source_job_id = job_id
+        if "-" in job_id and len(job_id) > 20:
+            if repo.supabase:
+                res = repo.supabase.table("job_postings").select("source_job_id").eq("id", job_id).limit(1).execute()
+                if res.data:
+                    source_job_id = res.data[0].get("source_job_id")
+
+        detail = await source.enrich_job_detail(source_job_id)
+        if detail and detail.jrd_text:
+            repo.save_job_detail(detail)
+            return {
+                "status": "success",
+                "job_id": source_job_id,
+                "jrd_length": len(detail.jrd_text),
+                "company": detail.company.name,
+                "title": detail.title,
+                "contacts_count": len(detail.contacts)
+            }
+        return {"status": "error", "message": "Failed to extract job description from page"}
+    except Exception as e:
+        logger.error("Error enriching job %s: %s", job_id, e)
+        return {"status": "error", "message": str(e)}
+
+
+@app.post("/api/jobs/enrich-batch")
+async def trigger_batch_enrich(background_tasks: BackgroundTasks, limit: int = 10):
+    """Triggers background enrichment pass for up to `limit` un-enriched jobs."""
+    async def _run_batch():
+        try:
+            from job_search_system.linkedin_source import LinkedInJobSource
+            from job_search_system.repository import JobRepository
+            import asyncio
+
+            repo = JobRepository()
+            source = LinkedInJobSource()
+            jobs = repo._load_json(repo.jobs_file)
+            un_enriched = [j for j in jobs.values() if not j.get("jrd_text")]
+            target = un_enriched[:limit]
+            for j in target:
+                jid = j.get("source_job_id")
+                try:
+                    d = await source.enrich_job_detail(jid)
+                    if d and d.jrd_text:
+                        repo.save_job_detail(d)
+                except Exception as ex:
+                    logger.warning("Batch enrich error for %s: %s", jid, ex)
+                await asyncio.sleep(2.5)
+            repo.sync_all_to_supabase()
+        except Exception as e:
+            logger.error("Background batch enrich error: %s", e)
+
+    import asyncio
+    asyncio.create_task(_run_batch())
+    return {"status": "started", "message": f"Background batch enrichment triggered for up to {limit} jobs."}
+
+
 @app.get("/api/contacts")
 async def get_contacts(limit: int = 50):
     return service.get_contacts(limit=limit)

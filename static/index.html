@@ -152,7 +152,9 @@
     <div id="view-jobs" class="hidden space-y-4">
       <div class="flex justify-between items-center">
         <h2 class="text-base font-semibold text-white">Job Postings Registry</h2>
-        <div class="flex gap-2">
+        <div class="flex items-center gap-2">
+          <button onclick="enrichBatchJobs()" id="btn-batch-enrich" class="px-3 py-1 bg-sky-950 text-sky-300 border border-sky-800 text-xs rounded hover:bg-sky-900 transition flex items-center gap-1">⚡ Auto-Fetch JDs</button>
+          <div class="h-4 w-px bg-slate-800"></div>
           <button onclick="filterJobsTable('ALL')" class="px-3 py-1 bg-slate-800 text-xs rounded hover:bg-slate-700">All</button>
           <button onclick="filterJobsTable('YES')" class="px-3 py-1 bg-emerald-950 text-emerald-400 border border-emerald-800 text-xs rounded">Approved (YES)</button>
           <button onclick="filterJobsTable('NO')" class="px-3 py-1 bg-rose-950 text-rose-400 border border-rose-800 text-xs rounded">Rejected (NO)</button>
@@ -165,6 +167,7 @@
               <th class="p-3">Company & Title</th>
               <th class="p-3">Decision</th>
               <th class="p-3">Reason</th>
+              <th class="p-3">Job Description</th>
               <th class="p-3">Enriched</th>
               <th class="p-3">Resume Subtype</th>
               <th class="p-3">Outreach Template</th>
@@ -172,7 +175,7 @@
             </tr>
           </thead>
           <tbody id="jobs-table-body" class="divide-y divide-slate-800">
-            <tr><td colspan="7" class="p-4 text-center text-slate-500">Loading job postings...</td></tr>
+            <tr><td colspan="8" class="p-4 text-center text-slate-500">Loading job postings...</td></tr>
           </tbody>
         </table>
       </div>
@@ -264,6 +267,71 @@
     </div>
 
   </main>
+
+  <!-- Job Description (JRD) Modal -->
+  <div id="jd-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      
+      <!-- Modal Header -->
+      <div class="p-5 border-b border-slate-800 flex justify-between items-start bg-slate-850">
+        <div class="space-y-1.5 flex-1 pr-4">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h3 id="modal-title" class="text-base font-bold text-white leading-snug">Job Title</h3>
+            <span id="modal-apply-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-sky-950 text-sky-400 border border-sky-800">External</span>
+            <span id="modal-decision-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-400">PENDING</span>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-slate-400 flex-wrap">
+            <span id="modal-company" class="font-semibold text-sky-300 text-sm">Company</span>
+            <span>&bull;</span>
+            <span id="modal-location">Location</span>
+            <span>&bull;</span>
+            <span id="modal-workplace">Workplace</span>
+            <span>&bull;</span>
+            <span id="modal-posted" class="text-slate-500">Posted</span>
+          </div>
+        </div>
+        <button onclick="closeJdModal()" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition text-2xl font-bold leading-none">&times;</button>
+      </div>
+
+      <!-- Search & Toolbar inside Modal -->
+      <div class="px-5 py-3 border-b border-slate-800 bg-slate-900 flex justify-between items-center gap-4 flex-wrap">
+        <div class="relative flex-1 min-w-[240px]">
+          <input type="text" id="modal-search" oninput="filterModalJdText()" placeholder="Filter keywords in description (e.g. Python, AWS, Docker)..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="modal-meta-stats" class="text-xs text-slate-400 font-mono">0 chars</span>
+          <button onclick="copyModalJd()" id="btn-copy-jd" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+            <span id="btn-copy-label">Copy Text</span>
+          </button>
+          <a id="modal-apply-btn" href="#" target="_blank" class="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow transition flex items-center gap-1">
+            Apply on LinkedIn &rarr;
+          </a>
+        </div>
+      </div>
+
+      <!-- Modal Content Body -->
+      <div class="p-6 overflow-y-auto flex-1 space-y-4 text-xs leading-relaxed text-slate-300">
+        <div id="modal-contacts-section" class="hidden bg-slate-950 border border-slate-800 rounded-xl p-3.5">
+          <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+            <span>👥</span> Hiring Team &amp; Recruiter Contacts
+          </div>
+          <div id="modal-contacts-list" class="grid grid-cols-1 md:grid-cols-2 gap-2"></div>
+        </div>
+
+        <div>
+          <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between">
+            <span>Detailed Job Role Requirements &amp; Description</span>
+            <span id="modal-word-count" class="text-slate-500 font-normal lowercase"></span>
+          </div>
+          <div id="modal-jd-text" class="whitespace-pre-wrap font-sans bg-slate-950/70 border border-slate-800/80 rounded-xl p-4 text-slate-200 select-text leading-relaxed text-xs">
+            Loading job description...
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
 
   <!-- JavaScript logic -->
   <script>
@@ -376,13 +444,30 @@
     function renderJobs(jobs) {
       const tbody = document.getElementById('jobs-table-body');
       if (!jobs.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-slate-500">No job postings found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="p-4 text-center text-slate-500">No job postings found.</td></tr>';
         return;
       }
       tbody.innerHTML = jobs.map(j => {
-        const comp = j.companies ? j.companies.name : 'Unknown';
+        const comp = (j.companies && j.companies.name) || j.company_name || 'Unknown Company';
+        const logoUrl = (j.companies && j.companies.logo_url) || j.logo_url;
+        const logoImg = logoUrl 
+          ? `<img src="${logoUrl}" class="w-6 h-6 rounded object-cover border border-slate-700 flex-shrink-0" onerror="this.style.display='none'"/>`
+          : `<div class="w-6 h-6 rounded bg-slate-800 border border-slate-700 flex items-center justify-center text-[10px] text-slate-400 font-bold flex-shrink-0">${comp.charAt(0)}</div>`;
+
         const dec = j.decision || 'PENDING';
         const decClass = dec === 'YES' ? 'text-emerald-400 bg-emerald-950/60 border border-emerald-800' : (dec === 'NO' ? 'text-rose-400 bg-rose-950/60 border border-rose-800' : 'text-slate-400 bg-slate-800');
+        
+        const jdBadge = j.jrd_text 
+          ? `<button onclick="openJdModal('${j.id}')" class="px-2.5 py-1 rounded bg-sky-950/80 hover:bg-sky-900 text-sky-400 border border-sky-800 text-[11px] font-medium transition flex items-center gap-1.5 shadow-sm">
+               <svg class="w-3 h-3 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+               <span>View JD</span>
+               <span class="text-[9px] opacity-75 font-mono">(${Math.round(j.jrd_text.length / 5)}w)</span>
+             </button>`
+          : `<button onclick="enrichJobNow('${j.id}')" id="btn-enrich-${j.id}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[10px] font-medium transition flex items-center gap-1">
+               <svg class="w-3 h-3 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+               <span>Fetch JD</span>
+             </button>`;
+
         const resumeBadge = j.resume_subtype
           ? `<span class="px-2 py-0.5 rounded bg-sky-950 text-sky-400 border border-sky-800 font-mono text-[10px]">${j.resume_subtype}</span>`
           : (j.resume_tailored ? '<span class="text-sky-400">&check; Tailored</span>' : '<span class="text-slate-500">-</span>');
@@ -393,16 +478,27 @@
         return `
           <tr class="hover:bg-slate-850/50">
             <td class="p-3">
-              <div class="font-semibold text-white">${comp}</div>
-              <div class="text-[11px] text-slate-400">${j.title}</div>
+              <div class="flex items-center gap-2.5">
+                ${logoImg}
+                <div>
+                  <div class="font-semibold text-white text-xs">${comp}</div>
+                  <div class="text-[11px] text-slate-400">${j.title}</div>
+                  <div class="text-[10px] text-slate-500 flex items-center gap-1.5 mt-0.5">
+                    <span>${j.location || 'Remote/India'}</span>
+                    ${j.workplace_type ? `<span>&bull; ${j.workplace_type}</span>` : ''}
+                    ${j.posted_time_raw ? `<span>&bull; ${j.posted_time_raw}</span>` : ''}
+                  </div>
+                </div>
+              </div>
             </td>
             <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${decClass}">${dec}</span></td>
             <td class="p-3 text-slate-400 text-[11px]">${j.decision_reason || '-'}</td>
-            <td class="p-3">${j.is_enriched ? '<span class="text-emerald-400">&check; Enriched</span>' : '<span class="text-slate-500">-</span>'}</td>
+            <td class="p-3">${jdBadge}</td>
+            <td class="p-3">${j.is_enriched ? '<span class="text-emerald-400 font-medium">&check; Enriched</span>' : '<span class="text-slate-500">-</span>'}</td>
             <td class="p-3">${resumeBadge}</td>
             <td class="p-3">${outreachBadge}</td>
             <td class="p-3 text-right">
-              <a href="${j.apply_url || '#'}" target="_blank" class="text-sky-400 hover:underline text-[11px]">Apply Link &rarr;</a>
+              <a href="${j.apply_url || '#'}" target="_blank" class="text-sky-400 hover:underline text-[11px] font-medium">Apply Link &rarr;</a>
             </td>
           </tr>
         `;
@@ -488,6 +584,160 @@
           </tr>
         `;
       }).join('');
+    }
+
+    let currentModalJdRaw = "";
+
+    function openJdModal(jobId) {
+      const job = allJobs.find(j => j.id === jobId || j.source_job_id === jobId);
+      if (!job) return;
+
+      const comp = (job.companies && job.companies.name) || job.company_name || 'Unknown Company';
+      document.getElementById('modal-title').innerText = job.title;
+      document.getElementById('modal-company').innerText = comp;
+      document.getElementById('modal-location').innerText = job.location || 'Remote/India';
+      document.getElementById('modal-workplace').innerText = job.workplace_type || 'Full-time';
+      document.getElementById('modal-posted').innerText = job.posted_time_raw || 'Recently';
+      document.getElementById('modal-apply-badge').innerText = job.apply_type === 'easy_apply' ? '⚡ Easy Apply' : 'External Apply';
+      
+      const dec = job.decision || 'PENDING';
+      const decBadge = document.getElementById('modal-decision-badge');
+      decBadge.innerText = dec;
+      decBadge.className = dec === 'YES' ? 'text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800' : (dec === 'NO' ? 'text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-800' : 'text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-400');
+
+      document.getElementById('modal-apply-btn').href = job.apply_url || '#';
+      document.getElementById('modal-search').value = '';
+
+      currentModalJdRaw = job.jrd_text || 'No job description extracted yet. Click "Fetch JD" in the table to extract the full description via the live browser.';
+      renderModalJd(currentModalJdRaw);
+
+      // Contacts
+      const contactsSec = document.getElementById('modal-contacts-section');
+      const contactsList = document.getElementById('modal-contacts-list');
+      const links = job.job_recruiter_links || [];
+      if (links.length > 0) {
+        contactsSec.classList.remove('hidden');
+        contactsList.innerHTML = links.map(l => {
+          const c = l.contacts || {};
+          return `
+            <div class="bg-slate-900 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between">
+              <div>
+                <div class="font-medium text-white text-xs">${c.name || 'Recruiter'}</div>
+                <div class="text-[10px] text-slate-400">${c.headline || l.role_in_job || 'Hiring Team'}</div>
+              </div>
+              ${c.linkedin_url ? `<a href="${c.linkedin_url}" target="_blank" class="text-sky-400 hover:underline text-[10px]">LinkedIn &rarr;</a>` : ''}
+            </div>
+          `;
+        }).join('');
+      } else {
+        contactsSec.classList.add('hidden');
+      }
+
+      document.getElementById('jd-modal').classList.remove('hidden');
+    }
+
+    function closeJdModal() {
+      document.getElementById('jd-modal').classList.add('hidden');
+    }
+
+    // Close on Escape key or outside click
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeJdModal();
+    });
+    document.addEventListener('click', (e) => {
+      const modal = document.getElementById('jd-modal');
+      if (e.target === modal) closeJdModal();
+    });
+
+    function renderModalJd(text, filter = '') {
+      const container = document.getElementById('modal-jd-text');
+      const stats = document.getElementById('modal-meta-stats');
+      const words = document.getElementById('modal-word-count');
+
+      stats.innerText = `${text.length} characters`;
+      words.innerText = `${Math.round(text.length / 5)} words`;
+
+      if (!filter) {
+        container.innerText = text;
+        return;
+      }
+
+      // Escape HTML and highlight matching terms
+      const safeText = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const regex = new RegExp(`(${filter.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')})`, 'gi');
+      container.innerHTML = safeText.replace(regex, '<mark class="bg-amber-400/30 text-amber-200 px-0.5 rounded font-bold">$1</mark>');
+    }
+
+    function filterModalJdText() {
+      const q = document.getElementById('modal-search').value.trim();
+      renderModalJd(currentModalJdRaw, q);
+    }
+
+    async function copyModalJd() {
+      if (!currentModalJdRaw) return;
+      await navigator.clipboard.writeText(currentModalJdRaw);
+      const label = document.getElementById('btn-copy-label');
+      label.innerText = 'Copied!';
+      setTimeout(() => { label.innerText = 'Copy Text'; }, 2000);
+    }
+
+    async function enrichJobNow(jobId) {
+      const btn = document.getElementById(`btn-enrich-${jobId}`);
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<span class="inline-block animate-spin">⏳</span> Fetching...`;
+      }
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/enrich`, { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'success') {
+          await loadAllData();
+          openJdModal(jobId);
+        } else {
+          alert('Could not fetch description: ' + (data.message || 'Unknown error'));
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = `⚠️ Retry`;
+          }
+        }
+      } catch (e) {
+        console.error('Error enriching job:', e);
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `⚠️ Error`;
+        }
+      }
+    }
+
+    async function enrichBatchJobs() {
+      const btn = document.getElementById('btn-batch-enrich');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<span class="inline-block animate-spin">⏳</span> Enriching...`;
+      }
+      try {
+        const res = await fetch('/api/jobs/enrich-batch?limit=15', { method: 'POST' });
+        const data = await res.json();
+        alert(data.message || 'Background batch enrichment started!');
+        let checks = 0;
+        const interval = setInterval(async () => {
+          await loadAllData();
+          checks++;
+          if (checks >= 6) {
+            clearInterval(interval);
+            if (btn) {
+              btn.disabled = false;
+              btn.innerHTML = `⚡ Auto-Fetch JDs`;
+            }
+          }
+        }, 8000);
+      } catch (e) {
+        console.error('Error starting batch enrich:', e);
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `⚡ Auto-Fetch JDs`;
+        }
+      }
     }
 
     // Initial load
