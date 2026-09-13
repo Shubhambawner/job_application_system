@@ -86,14 +86,14 @@ async def get_job_raw_db(job_id: str):
 @app.post("/api/jobs/{job_id}/enrich")  # Backward compatibility alias
 async def fetch_job_detail(job_id: str):
     """Fetches and scrapes full JD and posted recruiters from LinkedIn for a specific job."""
+    from job_search_system.linkedin_source import LinkedInJobSource, ScrapeDetailError
+    from job_search_system.repository import JobRepository
+
+    repo = JobRepository()
+    source = LinkedInJobSource()
+
+    source_job_id = job_id
     try:
-        from job_search_system.linkedin_source import LinkedInJobSource
-        from job_search_system.repository import JobRepository
-
-        repo = JobRepository()
-        source = LinkedInJobSource()
-
-        source_job_id = job_id
         if "-" in job_id and len(job_id) > 20:
             if repo.supabase:
                 res = repo.supabase.table("job_postings").select("source_job_id").eq("id", job_id).limit(1).execute()
@@ -101,20 +101,27 @@ async def fetch_job_detail(job_id: str):
                     source_job_id = res.data[0].get("source_job_id")
 
         detail = await source.scrape_job_detail(source_job_id)
-        if detail and detail.jrd_text:
-            repo.save_job_detail(detail)
-            return {
-                "status": "success",
-                "job_id": source_job_id,
-                "jrd_length": len(detail.jrd_text),
-                "company": detail.company.name,
-                "title": detail.title,
-                "contacts_count": len(detail.contacts)
-            }
-        return {"status": "error", "message": "Failed to extract job description from page"}
+        repo.save_job_detail(detail)
+        return {
+            "status": "success",
+            "job_id": source_job_id,
+            "jrd_length": len(detail.jrd_text),
+            "company": detail.company.name,
+            "title": detail.title,
+            "contacts_count": len(detail.contacts)
+        }
+    except ScrapeDetailError as e:
+        logger.error("Scrape failed for job %s [%s]: %s", source_job_id, e.reason, e.message)
+        return {
+            "status": "error",
+            "reason": e.reason,
+            "message": e.message,
+            "page_url": e.page_url,
+            "page_title": e.page_title
+        }
     except Exception as e:
-        logger.error("Error scraping job detail %s: %s", job_id, e)
-        return {"status": "error", "message": str(e)}
+        logger.error("Error scraping job detail %s: %s", source_job_id, e)
+        return {"status": "error", "reason": "unexpected_error", "message": str(e)}
 
 
 @app.post("/api/jobs/scrape-batch")
@@ -123,7 +130,7 @@ async def trigger_batch_scrape(background_tasks: BackgroundTasks, limit: int = 1
     """Triggers background scraping pass to fetch JDs for up to `limit` jobs without full text."""
     async def _run_batch():
         try:
-            from job_search_system.linkedin_source import LinkedInJobSource
+            from job_search_system.linkedin_source import LinkedInJobSource, ScrapeDetailError
             from job_search_system.repository import JobRepository
             import asyncio
 
@@ -138,8 +145,9 @@ async def trigger_batch_scrape(background_tasks: BackgroundTasks, limit: int = 1
                 jid = j.get("source_job_id")
                 try:
                     d = await source.scrape_job_detail(jid)
-                    if d and d.jrd_text:
-                        repo.save_job_detail(d)
+                    repo.save_job_detail(d)
+                except ScrapeDetailError as e:
+                    logger.warning("Batch scrape error for %s [%s]: %s", jid, e.reason, e.message)
                 except Exception as ex:
                     logger.warning("Batch scrape error for %s: %s", jid, ex)
                 await asyncio.sleep(2.5)
@@ -488,19 +496,19 @@ async def run_job_cascade(job_id: str):
         jrd = j.get("jrd_text") or ""
         if len(jrd.strip()) < 50:
             logger.info("[CASCADE] Job %s needs JD scrape...", actual_id)
-            from job_search_system.linkedin_source import LinkedInJobSource
+            from job_search_system.linkedin_source import LinkedInJobSource, ScrapeDetailError
             from job_search_system.repository import JobRepository
             source = LinkedInJobSource()
             repo = JobRepository()
-            detail = await source.scrape_job_detail(j.get("source_job_id") or actual_id)
-            if detail and detail.jrd_text:
+            try:
+                detail = await source.scrape_job_detail(j.get("source_job_id") or actual_id)
                 repo.save_job_detail(detail)
                 jrd = detail.jrd_text
                 steps_executed["scrape"] = {"status": "success", "word_count": len(jrd.split())}
-            else:
-                steps_executed["scrape"] = {"status": "error", "message": "Failed to scrape JD"}
+            except ScrapeDetailError as e:
+                steps_executed["scrape"] = {"status": "error", "reason": e.reason, "message": e.message}
                 sb.table("job_postings").update({"status": "ERRORED"}).eq("id", actual_id).execute()
-                return {"status": "stopped", "reason": "JD scrape failed", "steps": steps_executed}
+                return {"status": "stopped", "reason": e.reason, "message": e.message, "steps": steps_executed}
         else:
             steps_executed["scrape"] = {"status": "skipped", "message": "Already scraped"}
 

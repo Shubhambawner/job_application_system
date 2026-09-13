@@ -1763,6 +1763,10 @@
       try {
         const res = await fetch(`/api/jobs/${jobId}/fetch-detail`, { method: 'POST' });
         const data = await res.json();
+        if (data.status !== 'success') {
+          showToast(`Scrape failed [${data.reason || 'error'}]: ${data.message || 'Unknown error'}`, 'error');
+          return;
+        }
         showToast(`Scrape complete: ${data.jrd_length || 0} chars extracted!`, 'success');
         await loadAllJobs(false);
         if (selectedJobId === jobId) selectJob(jobId);
