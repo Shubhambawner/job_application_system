@@ -263,7 +263,7 @@ class SupabaseJobDatabase:
         return task_id
 
     def claim_next_task(self, worker_id: str) -> Optional[Dict[str, Any]]:
-        """Pulls and claims the next available QUEUED task with highest priority."""
+        """Pulls and claims the next available QUEUED task with highest priority, ensuring the job posting is not PAUSED."""
         try:
             now = datetime.now(timezone.utc).isoformat()
             res = self.client.table("task_queue")\
@@ -271,26 +271,42 @@ class SupabaseJobDatabase:
                 .eq("status", "QUEUED")\
                 .order("priority", desc=True)\
                 .order("created_at", desc=False)\
-                .limit(1)\
+                .limit(10)\
                 .execute()
 
             if not res.data:
                 return None
 
-            candidate = res.data[0]
-            update_res = self.client.table("task_queue")\
-                .update({
-                    "status": "CLAIMED",
-                    "claimed_by": worker_id,
-                    "claimed_at": now,
-                    "attempts": candidate.get("attempts", 0) + 1
-                })\
-                .eq("id", candidate["id"])\
-                .eq("status", "QUEUED")\
-                .execute()
+            for candidate in res.data:
+                job_url = candidate.get("job_url") or ""
+                m = re.search(r"/view/(\d+)", job_url)
+                s_id = m.group(1) if m else None
+                try:
+                    q = self.client.table("job_postings").select("id, status")
+                    if s_id:
+                        jp = q.eq("source_job_id", s_id).limit(1).execute()
+                    else:
+                        jp = q.eq("apply_url", job_url).limit(1).execute()
+                    if jp.data:
+                        job_status = (jp.data[0].get("status") or "").upper()
+                        if job_status in ["PAUSED", "ERRORED", "COMPLETE"]:
+                            continue
+                except Exception as ex:
+                    logger.debug("Error checking job_postings status for task %s: %s", candidate.get("id"), ex)
 
-            if update_res.data:
-                return update_res.data[0]
+                update_res = self.client.table("task_queue")\
+                    .update({
+                        "status": "CLAIMED",
+                        "claimed_by": worker_id,
+                        "claimed_at": now,
+                        "attempts": candidate.get("attempts", 0) + 1
+                    })\
+                    .eq("id", candidate["id"])\
+                    .eq("status", "QUEUED")\
+                    .execute()
+
+                if update_res.data:
+                    return update_res.data[0]
             return None
         except Exception as e:
             logger.error("Supabase claim_next_task error: %s", e)

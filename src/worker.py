@@ -5,16 +5,21 @@ import socket
 import time
 from pathlib import Path
 from typing import Dict, Any, Optional
+import sys
+_src_dir = Path(__file__).resolve().parent
+_agent_dir = _src_dir.parent
+_root = _agent_dir.parent
+for p in [str(_agent_dir), str(_root)]:
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 from launch_browser import is_port_open, launch_browser
-from .agent_runner import AgentRunner
-from .supabase_db import SupabaseJobDatabase
-
-# Shared ecosystem imports
-import sys
-_root = Path(__file__).resolve().parent.parent.parent
-if str(_root) not in sys.path:
-    sys.path.insert(0, str(_root))
+try:
+    from .agent_runner import AgentRunner
+    from .supabase_db import SupabaseJobDatabase
+except ImportError:
+    from src.agent_runner import AgentRunner
+    from src.supabase_db import SupabaseJobDatabase
 from shared.queue_manager import classify_error
 from shared.system_mode import get_global_system_mode
 
