@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from typing import Optional, Dict, Any, List
-from .linkedin_source import LinkedInJobSource
+from .linkedin_source import LinkedInJobSource, ScrapeDetailError
 from .repository import JobRepository
 from .models import ScrapedJobSummary
 from .config import config
@@ -98,10 +98,12 @@ class JobSearchService:
                 logger.info("Scraping full JD details for %d jobs...", len(target_batch))
                 for idx, summary in enumerate(target_batch):
                     logger.info("[%d/%d] Scraping details for job: %s (%s)", idx + 1, len(target_batch), summary.title, summary.company_name)
-                    detail = await source.scrape_job_detail(summary.job_id)
-                    if detail:
+                    try:
+                        detail = await source.scrape_job_detail(summary.job_id)
                         self.repo.save_job_detail(detail)
                         scraped_details_count += 1
+                    except ScrapeDetailError as e:
+                        logger.warning("Skipping job %s: [%s] %s", summary.job_id, e.reason, e.message)
                     await asyncio.sleep(2.0)
 
         result_stats = {

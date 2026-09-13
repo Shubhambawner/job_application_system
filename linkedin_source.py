@@ -21,6 +21,20 @@ from .config import config
 logger = logging.getLogger(__name__)
 
 
+class ScrapeDetailError(Exception):
+    """
+    Raised by scrape_job_detail() with a specific, user-facing reason instead
+    of the caller having to guess why a scrape came back empty (CDP down,
+    login/checkpoint wall, navigation timeout, JD selectors didn't match, ...).
+    """
+    def __init__(self, reason: str, message: str, page_url: Optional[str] = None, page_title: Optional[str] = None):
+        self.reason = reason  # short machine-readable code, e.g. "cdp_unreachable"
+        self.message = message  # human-readable detail
+        self.page_url = page_url
+        self.page_title = page_title
+        super().__init__(message)
+
+
 class LinkedInJobSource(BaseJobSource):
     """
     Production-grade LinkedIn Job Scraper using Chrome remote CDP on port 9223.
@@ -178,16 +192,49 @@ class LinkedInJobSource(BaseJobSource):
 
         async with async_playwright() as p:
             try:
-                context = await self._get_cdp_context(p)
+                try:
+                    context = await self._get_cdp_context(p)
+                except Exception as e:
+                    raise ScrapeDetailError(
+                        "cdp_unreachable",
+                        f"Could not connect to the Chrome CDP session on port {self.cdp_port} "
+                        f"(is the search browser running and logged in?): {e}"
+                    )
+
                 page: Page = await context.new_page()
 
                 logger.info("Enriching job %s via %s", job_id, target_url)
-                await page.goto(target_url, wait_until="domcontentloaded", timeout=45000)
+                try:
+                    await page.goto(target_url, wait_until="domcontentloaded", timeout=45000)
+                except Exception as e:
+                    page_url = page.url
+                    await page.close()
+                    raise ScrapeDetailError(
+                        "navigation_failed",
+                        f"Page navigation to {target_url} failed: {e}",
+                        page_url=page_url
+                    )
 
                 # Wait for core elements to render
                 await asyncio.sleep(random.uniform(2.0, 3.5))
                 await page.mouse.wheel(0, 600)
                 await asyncio.sleep(random.uniform(1.0, 2.0))
+
+                page_url = page.url
+                page_title = await page.title()
+
+                # Detect LinkedIn login/checkpoint/auth-wall pages: these load
+                # successfully (no navigation error) but aren't the job page,
+                # so the JD selectors will always come back empty.
+                if "/checkpoint/" in page_url or "/login" in page_url or "/authwall" in page_url:
+                    await page.close()
+                    raise ScrapeDetailError(
+                        "login_wall",
+                        f"LinkedIn redirected to a login/checkpoint page instead of the job "
+                        f"posting (session may be logged out or rate-limited): {page_url}",
+                        page_url=page_url,
+                        page_title=page_title
+                    )
 
                 script_content = self._get_detail_script()
                 data = await page.evaluate(script_content)
@@ -195,8 +242,22 @@ class LinkedInJobSource(BaseJobSource):
                 await page.close()
 
                 if not data:
-                    logger.error("Failed to extract data for job %s", job_id)
-                    return None
+                    raise ScrapeDetailError(
+                        "eval_returned_empty",
+                        f"Page script returned no data (unexpected page state at {page_url})",
+                        page_url=page_url,
+                        page_title=page_title
+                    )
+
+                if not data.get("jrd", {}).get("text"):
+                    raise ScrapeDetailError(
+                        "jd_not_found",
+                        f"Job description text was not found on the page (selectors did not "
+                        f"match; the job may be closed/removed, or LinkedIn changed its layout). "
+                        f"Page title: {page_title!r} at {page_url}",
+                        page_url=page_url,
+                        page_title=page_title
+                    )
 
                 # Process parsed data into models
                 comp_dict = data.get("company", {})
@@ -254,9 +315,12 @@ class LinkedInJobSource(BaseJobSource):
                     source=self.source_name,
                     extracted_at=data.get("extractedAt")
                 )
+            except ScrapeDetailError as e:
+                logger.error("Scrape failed for job %s [%s]: %s", job_id, e.reason, e.message)
+                raise
             except Exception as e:
-                logger.error("Error during scrape_job_detail for job %s: %s", job_id, e)
-                return None
+                logger.error("Unexpected error during scrape_job_detail for job %s: %s", job_id, e)
+                raise ScrapeDetailError("unexpected_error", f"Unexpected error: {e}")
 
     # Backwards-compatible alias for existing callers
     enrich_job_detail = scrape_job_detail
