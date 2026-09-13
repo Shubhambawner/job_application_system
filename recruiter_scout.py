@@ -53,8 +53,18 @@ class RecruiterScout:
                     clean_url = match.group(1) if match else f"https://{raw_url}"
 
                     title_text = titles[i].get_text(strip=True) if i < len(titles) else "Recruiter"
+                    
+                    # Relevance check: Ensure the search snippet or title mentions key tokens from company name
+                    clean_comp = re.sub(r"[^\w\s]", "", company_name).lower()
+                    comp_words = [w for w in clean_comp.split() if len(w) > 2 and w not in ("inc", "llc", "ltd", "pvt", "technologies", "solutions", "software", "india")]
+                    if comp_words and not any(w in title_text.lower() for w in comp_words):
+                        logger.info("Skipping scout link %s: company '%s' not mentioned in search title '%s'", clean_url, company_name, title_text)
+                        continue
+
                     # Duckduckgo titles usually format as: "Name - Title - Company | LinkedIn"
                     name_match = title_text.split("-")[0].strip() if "-" in title_text else title_text.split("|")[0].strip()
+                    if len(name_match) > 60 or "..." in name_match:
+                        continue
 
                     contacts.append({
                         "name": name_match,

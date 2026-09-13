@@ -101,29 +101,79 @@ class JobEnrichmentService:
                     emails_found += 1
                     logger.info("Enriched contact %s (%s) with email: %s", c_id, contact.get("name"), found_email)
 
-        # 4. Mark job as enriched
+        # 4. Classify exact enrichment outcome
+        if emails_found > 0:
+            enrichment_state = "DONE"
+            reason = f"Enrichment successful: {len(contacts_to_enrich)} contact(s) linked and {emails_found} email(s) found"
+            is_enriched_flag = True
+        elif len(contacts_to_enrich) > 0:
+            enrichment_state = "PARTIAL"
+            reason = f"Partial discovery: {len(contacts_to_enrich)} contact(s) linked, but no verified email found"
+            is_enriched_flag = False
+        elif company_name == "Unknown":
+            enrichment_state = "UNKNOWN_COMPANY"
+            reason = "Company name unknown; cannot scout contacts"
+            is_enriched_flag = False
+        else:
+            enrichment_state = "NOT_EXPOSED"
+            reason = f"No public recruiters/HR contacts exposed online for '{company_name}'"
+            is_enriched_flag = False
+
+        # 5. Record metadata & update is_enriched flag
+        job_meta = job.get("metadata") or {}
+        job_meta["enrichment"] = {
+            "status": enrichment_state,
+            "contacts_count": len(contacts_to_enrich),
+            "emails_found": emails_found,
+            "reason": reason,
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        }
+        job_meta["enrichment_attempted"] = True
+
         self.supabase.table("job_postings").update({
-            "is_enriched": True,
+            "is_enriched": is_enriched_flag,
+            "metadata": job_meta,
             "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         }).eq("id", job_id).execute()
 
+        logger.info("Job %s enrichment result: [%s] -> %s", job_id, enrichment_state, reason)
+
         return {
             "status": "success",
+            "enrichment_state": enrichment_state,
             "job_id": job_id,
             "company_name": company_name,
             "contacts_count": len(contacts_to_enrich),
-            "emails_found": emails_found
+            "emails_found": emails_found,
+            "reason": reason
         }
 
     def process_pending_enrichments(self, limit: int = 10) -> Dict[str, Any]:
-        """Pulls and enriches jobs that have not yet been enriched."""
+        """
+        Pulls and enriches jobs that have been approved by the filter (decision == 'YES'),
+        have not yet been fully enriched (is_enriched == False), and have not been previously exhausted.
+        """
         if not self.supabase:
             return {"status": "error", "message": "Supabase client unconfigured"}
 
-        # Fetch jobs where is_enriched is false, prioritising approved jobs
-        res = self.supabase.table("job_postings").select("id, title, company_id").eq("is_enriched", False).limit(limit).execute()
-        jobs = res.data or []
-        logger.info("Found %d pending job(s) for enrichment", len(jobs))
+        # Fetch approved jobs needing recruiter & email discovery
+        res = (
+            self.supabase.table("job_postings")
+            .select("id, title, company_id, metadata, decision, is_enriched")
+            .eq("decision", "YES")
+            .eq("is_enriched", False)
+            .limit(limit * 3)
+            .execute()
+        )
+        approved_jobs = res.data or []
+
+        # Filter out jobs where enrichment was already attempted and resulted in NOT_EXPOSED or PARTIAL
+        jobs = [
+            j for j in approved_jobs
+            if not (j.get("metadata") or {}).get("enrichment_attempted")
+        ][:limit]
+
+        logger.info("Found %d pending approved job(s) for recruiter/email enrichment", len(jobs))
 
         enriched_count = 0
         emails_count = 0
@@ -131,7 +181,8 @@ class JobEnrichmentService:
             try:
                 res_stat = self.enrich_job(job["id"])
                 if res_stat.get("status") == "success":
-                    enriched_count += 1
+                    if res_stat.get("enrichment_state") == "DONE":
+                        enriched_count += 1
                     emails_count += res_stat.get("emails_found", 0)
             except Exception as e:
                 logger.error("Error enriching job %s: %s", job.get("id"), e)
