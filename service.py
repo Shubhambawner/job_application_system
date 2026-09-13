@@ -59,14 +59,16 @@ class ColdMailerService:
         company_info = job.get("companies") or {}
         company_name = company_info.get("name") or "Company"
 
-        # Idempotency check: prevent duplicate draft generation if retry occurs
+        # Idempotency check: prevent duplicate draft generation if retry occurs.
+        # Only a successful prior draft counts -- a FAILED row must not be
+        # mistaken for an actual existing draft.
         if job.get("cold_mail_drafted"):
-            existing = self.supabase.table("cold_email_drafts").select("*").eq("job_posting_id", job_id).limit(1).execute()
+            existing = self.supabase.table("cold_email_drafts").select("*").eq("job_posting_id", job_id).eq("status", "DRAFTED").limit(1).execute()
             if existing.data:
                 logger.info("Job %s already has cold_mail_drafted=True; skipping duplicate draft", job_id)
                 return {"status": "already_drafted", "draft_id": existing.data[0].get("id")}
 
-        existing = self.supabase.table("cold_email_drafts").select("*").eq("job_posting_id", job_id).limit(1).execute()
+        existing = self.supabase.table("cold_email_drafts").select("*").eq("job_posting_id", job_id).eq("status", "DRAFTED").limit(1).execute()
         if existing.data:
             self.supabase.table("job_postings").update({"cold_mail_drafted": True}).eq("id", job_id).execute()
             logger.info("Found existing draft for job %s; updated status and skipping duplicate draft", job_id)
@@ -134,6 +136,18 @@ class ColdMailerService:
             )
         except Exception as draft_err:
             logger.error("Transient error creating draft for %s: %s", job_id, draft_err)
+            try:
+                self.supabase.table("cold_email_drafts").insert({
+                    "job_posting_id": job_id,
+                    "contact_id": contact.get("id"),
+                    "recipient_email": recipient_email,
+                    "recipient_name": recipient_name,
+                    "subject": composed["subject"],
+                    "status": "FAILED",
+                    "error_message": str(draft_err)[:2000]
+                }).execute()
+            except Exception as log_err:
+                logger.warning("Failed to record failed draft attempt for %s: %s", job_id, log_err)
             return {
                 "status": "error",
                 "reason": "DRAFT_CREATION_FAILED",
