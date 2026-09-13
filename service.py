@@ -12,6 +12,7 @@ from supabase import create_client, Client
 
 from .config import config
 from .composer import DraftComposer
+from .template_store import template_store
 
 # Import shared utilities
 import sys
@@ -166,6 +167,18 @@ class ColdMailerService:
             "subject": composed["subject"],
             "mode": draft_res.get("mode")
         }
+
+    def list_templates(self) -> List[Dict[str, Any]]:
+        """Returns all cold outreach templates with metadata (id, name, keywords, subject, body_html)."""
+        return template_store.list_templates()
+
+    def get_template(self, template_id: str) -> Optional[Dict[str, Any]]:
+        """Returns a single cold outreach template by id."""
+        return template_store.get_template(template_id)
+
+    def update_template(self, template_id: str, fields: Dict[str, Any]) -> Dict[str, Any]:
+        """Edits a cold outreach template's name/keywords/subject/body_html/is_active."""
+        return template_store.update_template(template_id, fields)
 
     def process_pending_outreach(self, limit: int = 10) -> Dict[str, Any]:
         """Pulls pending jobs needing cold email drafts."""

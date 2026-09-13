@@ -188,22 +188,25 @@ Bengaluru, India | +91 9179927641<br>
 def match_template(
     job_title: str,
     jrd_text: str,
-    recipient_headline: str = ""
+    recipient_headline: str = "",
+    templates: Dict[str, Dict[str, Any]] = None
 ) -> str:
     """
     Deterministically selects the best matching pre-generated template using keyword scoring.
     No LLM required.
     """
+    templates = templates if templates is not None else COLD_TEMPLATES
+
     # 1. Founder / Executive check
     hl_lower = (recipient_headline or "").lower()
-    if any(h in hl_lower for h in ["founder", "co-founder", "ceo", "cto", "managing director"]):
+    if any(h in hl_lower for h in ["founder", "co-founder", "ceo", "cto", "managing director"]) and "Founder-speed" in templates:
         return "Founder-speed"
 
     combined = (f"{job_title} {jrd_text}").lower()
 
     # Score each template
     scores = {}
-    for t_id, t_info in COLD_TEMPLATES.items():
+    for t_id, t_info in templates.items():
         score = 0
         for kw in t_info["keywords"]:
             if kw in combined:
@@ -214,6 +217,6 @@ def match_template(
 
     best_t = max(scores, key=scores.get)
     if scores[best_t] == 0:
-        return "BE-distributed-systems"  # Solid default
+        return "BE-distributed-systems" if "BE-distributed-systems" in templates else best_t  # Solid default
 
     return best_t

@@ -5,7 +5,8 @@ and hydrates parameters at runtime. LLM customization is explicitly disabled for
 """
 
 from typing import Dict, Any, Optional
-from .templates import COLD_TEMPLATES, match_template
+from .templates import match_template
+from .template_store import template_store
 
 
 class DraftComposer:
@@ -25,18 +26,21 @@ class DraftComposer:
         forced_template_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """
-        Populates a pre-generated template with candidate and job parameters.
+        Populates a pre-generated (Supabase-backed, editable) template with candidate and job parameters.
         """
+        templates = template_store.as_compose_map()
+
         # 1. Deterministic template selection
         template_id = forced_template_id
-        if not template_id or template_id not in COLD_TEMPLATES:
+        if not template_id or template_id not in templates:
             template_id = match_template(
                 job_title=job_title or "Software Engineer",
                 jrd_text=jrd_text or "",
-                recipient_headline=recipient_headline or ""
+                recipient_headline=recipient_headline or "",
+                templates=templates
             )
 
-        template = COLD_TEMPLATES[template_id]
+        template = templates[template_id]
 
         # 2. Extract parameters
         first_name = (recipient_name or "").strip().split()[0] if recipient_name else "there"
