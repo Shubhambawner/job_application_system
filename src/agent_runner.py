@@ -293,7 +293,7 @@ Your goal is to navigate to the job application URL, autonomously inspect the pa
     - Record the created account into `credentials/portal_accounts.json`.
   - Account Verification, OTP & Email Actions:
     - If the portal sends an email (verification code, OTP, activation/magic link, confirmation request, or any verification message), retrieve recent emails with full raw bodies using:
-      `python -m src.email_service --seconds 300`
+      `python -m shared.email_service --seconds 300`
       or via the `gmail-reader` tool `get_recent_emails(seconds=300)`.
     - Autonomous Email Inspection: Read the full email content (`subject`, `from`, `plainBody`, `htmlBody`) and autonomously decide what action is required with NO hard tying to any specific format:
       - If the email contains an account activation or magic link (e.g. Workday `https://.../activate/...`), navigate directly to that URL via `browser_navigate`. This activates the account and redirects straight into the application wizard.
