@@ -191,7 +191,7 @@ class JobFilterService:
 
     def process_all_pending_jobs(self, limit: int = 50) -> Dict[str, Any]:
         """
-        Processes all jobs in Supabase with decision is null and status in ['ENRICHED', 'INDEXED'].
+        Processes all jobs in Supabase with decision is null and status in ['SCRAPED', 'INDEXED'].
         """
         stats = {"total": 0, "approved_yes": 0, "rejected_no": 0, "decisions": []}
         if not self.supabase:
