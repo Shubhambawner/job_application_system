@@ -23,12 +23,14 @@ class SearchSystemConfig:
         self.supabase_url: str = os.getenv("SUPABASE_URL", "https://pxvpyxgqfqucisffomzg.supabase.co")
         self.supabase_key: str = os.getenv("SUPABASE_KEY", "YOUR_SUPABASE_PUBLISHABLE_KEY")
 
-        # Cloudflare R2 / S3
-        self.s3_endpoint: str = os.getenv("CLFR_ENDPOINTS_FOR_S3", "https://b7ea933749718380a94e3f5d54edbfc5.r2.cloudflarestorage.com")
-        self.s3_access_key: str = os.getenv("CLFR_ACCESS_KEY_ID", "YOUR_CLFR_ACCESS_KEY_ID")
-        self.s3_secret_key: str = os.getenv("CLFR_SECRET_ACCESS_KEY", "YOUR_CLFR_SECRET_ACCESS_KEY")
+        # Cloudflare R2 / S3 (no hardcoded fallbacks: these are secrets and must
+        # come from the environment; a missing value should fail loudly, not
+        # silently fall back to a committed credential)
+        self.s3_endpoint: str = os.getenv("CLFR_ENDPOINTS_FOR_S3", "")
+        self.s3_access_key: str = os.getenv("CLFR_ACCESS_KEY_ID", "")
+        self.s3_secret_key: str = os.getenv("CLFR_SECRET_ACCESS_KEY", "")
         self.s3_bucket: str = os.getenv("CLFR_BUCKET_NAME", "default-bucket")
-        self.s3_pub_base_url: str = os.getenv("CLFR_PUB_BASE_URL", "https://pub-8accd4b8b74246628454e2f205c3e588.r2.dev")
+        self.s3_pub_base_url: str = os.getenv("CLFR_PUB_BASE_URL", "")
 
 
 config = SearchSystemConfig()
