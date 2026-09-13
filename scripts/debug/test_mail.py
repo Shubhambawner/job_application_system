@@ -1,10 +1,11 @@
 import sys
 from pathlib import Path
 
-agent_src = Path("D:/job_application_system/job_application_agent")
-sys.path.insert(0, str(agent_src))
+workspace_root = Path(__file__).resolve().parents[3]
+if str(workspace_root) not in sys.path:
+    sys.path.insert(0, str(workspace_root))
 
-from src.email_service import EmailService
+from shared.email_service import EmailService
 
 def main():
     svc = EmailService()
