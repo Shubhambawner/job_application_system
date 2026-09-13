@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS public.job_postings (
     posted_time_raw TEXT,
     applicant_count TEXT,
     jrd_text TEXT,
+    jrd_html TEXT,
     status TEXT DEFAULT 'INDEXED', -- 'INDEXED', 'SCRAPED', 'READY_FOR_APPLICATION', 'APPLIED', 'REJECTED'
     metadata JSONB DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ DEFAULT NOW(),

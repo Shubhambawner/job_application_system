@@ -248,6 +248,7 @@ class LinkedInJobSource(BaseJobSource):
                     easy_apply=bool(app_dict.get("easyApply")),
                     apply_url=app_dict.get("cleanApplyUrl") or target_url,
                     jrd_text=jrd_dict.get("text"),
+                    jrd_html=jrd_dict.get("html"),
                     contacts=contacts,
                     similar_jobs=data.get("similarJobs", []),
                     source=self.source_name,

@@ -60,6 +60,7 @@ class ScrapedJobDetail:
     easy_apply: bool = False
     apply_url: str = ""
     jrd_text: Optional[str] = None
+    jrd_html: Optional[str] = None
     contacts: List[ContactData] = field(default_factory=list)
     similar_jobs: List[Dict[str, Any]] = field(default_factory=list)
     source: str = "linkedin"

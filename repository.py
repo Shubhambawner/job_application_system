@@ -189,6 +189,7 @@ class JobRepository:
                 "posted_time_raw": detail.posted_time_raw,
                 "applicant_count": detail.applicant_count,
                 "jrd_text": detail.jrd_text,
+                "jrd_html": detail.jrd_html,
                 "status": "SCRAPED",
                 "metadata": detail.metadata or {}
             }

@@ -20,6 +20,44 @@
 (() => {
   const normText = el => el?.innerText?.replace(/\s+/g, " ").trim() || null;
 
+  // Produces a clean, formatting-preserving HTML snapshot of a JD container:
+  // keeps structural/semantic tags (paragraphs, lists, line breaks, emphasis,
+  // headings) and their text, strips everything else (LinkedIn's classes,
+  // inline styles, data-* attributes, buttons, svgs, scripts) so the result
+  // is safe to render as-is and still reads with the original formatting.
+  // SPAN/DIV are deliberately excluded: LinkedIn wraps nearly everything in
+  // them for styling, but they carry no formatting of their own, so they're
+  // always unwrapped (kept in the same "strip" path as unknown tags below).
+  const KEEP_TAGS = new Set(['P', 'BR', 'UL', 'OL', 'LI', 'STRONG', 'B', 'EM', 'I', 'U', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'A']);
+  const sanitizeJrdHtml = (el) => {
+    if (!el) return null;
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll('script, style, button, svg, img, iframe, noscript').forEach(n => n.remove());
+
+    const walk = (node) => {
+      [...node.children].forEach(child => {
+        walk(child);
+        if (!KEEP_TAGS.has(child.tagName)) {
+          // Unwrap unknown/structural-noise elements (including SPAN/DIV):
+          // keep their children/text, drop the wrapper.
+          while (child.firstChild) child.parentNode.insertBefore(child.firstChild, child);
+          child.remove();
+          return;
+        }
+        // Strip all attributes except href on anchors.
+        [...child.attributes].forEach(attr => {
+          if (!(child.tagName === 'A' && attr.name === 'href')) {
+            child.removeAttribute(attr.name);
+          }
+        });
+      });
+    };
+    walk(clone);
+
+    const html = clone.innerHTML.trim();
+    return html && html.length > 0 ? html : null;
+  };
+
   // 1. Expand hidden/truncated job description if button exists
   try {
     const expandBtns = [...document.querySelectorAll('button, a')].filter(b => {
@@ -229,7 +267,7 @@
       const txt = normText(el);
       if (txt && txt.length > 50) {
         jrdText = txt;
-        jrdHtml = el.innerHTML;
+        jrdHtml = sanitizeJrdHtml(el);
         break;
       }
     }
@@ -243,19 +281,19 @@
       const parentNextSib = aboutHeader.parentElement?.nextElementSibling;
       if (parentNextSib && normText(parentNextSib)?.length > 50) {
         jrdText = normText(parentNextSib);
-        jrdHtml = parentNextSib.innerHTML;
+        jrdHtml = sanitizeJrdHtml(parentNextSib);
       } else {
         const candidateSibling = aboutHeader.nextElementSibling;
         if (candidateSibling && normText(candidateSibling)?.length > 50) {
           jrdText = normText(candidateSibling);
-          jrdHtml = candidateSibling.innerHTML;
+          jrdHtml = sanitizeJrdHtml(candidateSibling);
         } else {
           const parentContainer = aboutHeader.closest('section') || aboutHeader.closest('article') || aboutHeader.parentElement?.parentElement;
           if (parentContainer) {
             const txt = normText(parentContainer);
             if (txt && txt.length > 50) {
               jrdText = txt;
-              jrdHtml = parentContainer.innerHTML;
+              jrdHtml = sanitizeJrdHtml(parentContainer);
             }
           }
         }
@@ -451,6 +489,7 @@
     },
     jrd: {
       text: jrdText,
+      html: jrdHtml,
       hasHtml: Boolean(jrdHtml)
     },
     contacts,
