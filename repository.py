@@ -238,7 +238,20 @@ class JobRepository:
                         "role_in_job": contact.role_in_job or "hiring_team"
                     }, on_conflict="job_posting_id,contact_id").execute()
 
-            logger.info("Successfully enriched and saved job %s (%s at %s) to Supabase", detail.job_id, detail.title, detail.company.name)
+            # 5. Emit event to Redis stream for downstream event-driven pipeline
+            if job_db_id:
+                try:
+                    from shared.redis_event_bus import event_bus, EVENT_JOB_SCRAPED
+                    event_bus.publish(EVENT_JOB_SCRAPED, {
+                        "job_id": job_db_id,
+                        "source_job_id": str(detail.job_id),
+                        "title": detail.title,
+                        "company": detail.company.name
+                    })
+                except Exception as ex:
+                    logger.debug("Redis event publish skipped/failed: %s", ex)
+
+            logger.info("Successfully scraped and saved job %s (%s at %s) to Supabase", detail.job_id, detail.title, detail.company.name)
         except Exception as e:
             logger.error("Supabase detail sync error for job %s: %s", detail.job_id, e)
 
