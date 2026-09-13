@@ -48,9 +48,11 @@ class ResumeTailorService:
         company_info = job.get("companies") or {}
         company_name = company_info.get("name") or "Company"
 
-        # Idempotency check: prevent duplicate resume tailoring if retry occurs
+        # Idempotency check: prevent duplicate resume tailoring if retry occurs.
+        # Only a successful prior attempt counts -- a FAILED row must not be
+        # mistaken for "already tailored" (it has no usable pdf_url).
         if job.get("resume_tailored"):
-            existing = self.supabase.table("tailored_resumes").select("*").eq("job_posting_id", job_id).order("created_at", desc=True).limit(1).execute()
+            existing = self.supabase.table("tailored_resumes").select("*").eq("job_posting_id", job_id).eq("status", "success").order("created_at", desc=True).limit(1).execute()
             if existing.data:
                 t = existing.data[0]
                 logger.info("Job %s already has resume_tailored=True; skipping duplicate tailoring", job_id)
@@ -61,7 +63,7 @@ class ResumeTailorService:
                     "pdf_url": t.get("pdf_url")
                 }
 
-        existing = self.supabase.table("tailored_resumes").select("*").eq("job_posting_id", job_id).order("created_at", desc=True).limit(1).execute()
+        existing = self.supabase.table("tailored_resumes").select("*").eq("job_posting_id", job_id).eq("status", "success").order("created_at", desc=True).limit(1).execute()
         if existing.data:
             self.supabase.table("job_postings").update({"resume_tailored": True}).eq("id", job_id).execute()
             t = existing.data[0]
@@ -90,6 +92,16 @@ class ResumeTailorService:
             )
         except Exception as e:
             logger.error("Transient error tailoring resume for %s: %s", job_id, e)
+            try:
+                self.supabase.table("tailored_resumes").insert({
+                    "job_posting_id": job_id,
+                    "company_name": company_name,
+                    "role_title": title,
+                    "status": "FAILED",
+                    "error_message": str(e)[:2000]
+                }).execute()
+            except Exception as log_err:
+                logger.warning("Failed to record failed tailoring attempt for %s: %s", job_id, log_err)
             return {
                 "status": "error",
                 "reason": "PDF_GENERATION_FAILED",
@@ -111,6 +123,7 @@ class ResumeTailorService:
             "template_name": subtype,
             "local_path": None,
             "pdf_url": pdf_url,
+            "status": "success",
             "metadata": {
                 "doc_name": doc_name,
                 "doc_id": tailor_result.get("doc_id"),
