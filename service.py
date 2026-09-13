@@ -48,6 +48,31 @@ class ResumeTailorService:
         company_info = job.get("companies") or {}
         company_name = company_info.get("name") or "Company"
 
+        # Idempotency check: prevent duplicate resume tailoring if retry occurs
+        if job.get("resume_tailored"):
+            existing = self.supabase.table("tailored_resumes").select("*").eq("job_posting_id", job_id).order("created_at", desc=True).limit(1).execute()
+            if existing.data:
+                t = existing.data[0]
+                logger.info("Job %s already has resume_tailored=True; skipping duplicate tailoring", job_id)
+                return {
+                    "status": "already_tailored",
+                    "subtype": t.get("template_name"),
+                    "local_pdf_path": None,
+                    "pdf_url": t.get("pdf_url")
+                }
+
+        existing = self.supabase.table("tailored_resumes").select("*").eq("job_posting_id", job_id).order("created_at", desc=True).limit(1).execute()
+        if existing.data:
+            self.supabase.table("job_postings").update({"resume_tailored": True}).eq("id", job_id).execute()
+            t = existing.data[0]
+            logger.info("Found existing tailored resume for job %s; updated status and skipping duplicate tailoring", job_id)
+            return {
+                "status": "already_tailored",
+                "subtype": t.get("template_name"),
+                "local_pdf_path": None,
+                "pdf_url": t.get("pdf_url")
+            }
+
         if len(jrd_text.strip()) < 20:
             return {
                 "status": "skipped",
@@ -72,26 +97,26 @@ class ResumeTailorService:
                 "message": str(e)
             }
 
-        pdf_path = tailor_result.get("local_pdf_path")
         doc_name = tailor_result.get("doc_name")
         archetype = tailor_result.get("archetype")
         subtype = tailor_result.get("subtype")
 
         # 1. Insert into Supabase tailored_resumes table
         edit_url = tailor_result.get("edit_url")
-        pdf_url = tailor_result.get("pdf_url") or pdf_path
+        pdf_url = tailor_result.get("export_pdf_url") or tailor_result.get("pdf_url")
         db_payload = {
             "job_posting_id": job_id,
             "company_name": company_name,
             "role_title": title,
             "template_name": subtype,
-            "local_path": pdf_path,
+            "local_path": None,
             "pdf_url": pdf_url,
             "metadata": {
                 "doc_name": doc_name,
                 "doc_id": tailor_result.get("doc_id"),
                 "edit_url": edit_url,
                 "pdf_url": pdf_url,
+                "export_pdf_url": pdf_url,
                 "archetype": archetype,
                 "subtype": subtype,
                 "subtype_name": tailor_result.get("subtype_name"),
@@ -126,10 +151,11 @@ class ResumeTailorService:
             "company_name": company_name,
             "archetype": archetype,
             "subtype": subtype,
-            "pdf_path": pdf_path,
+            "pdf_path": None,
             "pdf_url": pdf_url,
             "edit_url": edit_url,
-            "doc_id": tailor_result.get("doc_id")
+            "doc_id": tailor_result.get("doc_id"),
+            "doc_name": doc_name
         }
 
     def process_pending_jobs(self, limit: int = 5) -> Dict[str, Any]:

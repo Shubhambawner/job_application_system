@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Tuple, Optional
 
 from .matcher import SubtypeMatcher
-from .templates import RESUME_SUBTYPES
+from .templates import RESUME_SUBTYPES, MASTER_TEMPLATE_BRACKETS
 from .project_pool import CANDIDATE_HEADER
 from .config import config
 
@@ -69,61 +69,70 @@ class ResumeTailorEngine:
 
         logger.info("Matched resume sub-type '%s' (archetype: %s, confidence: %.2f) for '%s' at '%s'", subtype_key, archetype, confidence, job_title, company_name)
 
-        # 2. De-template content
-        summary = self.detemplate(template["summary"])
-
-        skills_dict = {}
-        for cat, val in template["skills"].items():
-            skills_dict[cat] = self.detemplate(val)
-
-        experience_list = []
-        for exp in template["experience"]:
-            bullets = [self.detemplate(b) for b in exp["bullets"]]
-            experience_list.append({
-                "company": exp["company"],
-                "role": exp["role"],
-                "location": exp["location"],
-                "dates": exp["dates"],
-                "bullets": bullets
-            })
-
-        # 3. Architectural Hook for LLM customization (DISABLED for now)
-        if self.enable_llm_customization:
-            summary, skills_dict, experience_list = self._customise_with_llm(
-                summary, skills_dict, experience_list, jrd_text
-            )
-
-        # 4. Build Replacements Array matching Claude skill copy_template_replace_text_bulk
+        # 2. Build Exact Verbatim Replacements Array matching Google Docs template
+        master_brackets = MASTER_TEMPLATE_BRACKETS.get(archetype, {})
         replacements = []
 
-        # Summary replacement
-        if "[" in template["summary"]:
+        # 1. Summary
+        if "summary" in master_brackets and "summary" in template:
             replacements.append({
-                "find": template["summary"],
-                "replace": summary
+                "find": master_brackets["summary"],
+                "replace": template["summary"]
             })
 
-        # Skills replacements
-        for cat, orig_val in template["skills"].items():
-            if "[" in orig_val:
+        # 2. Archetype-specific experience bullet replacements
+        if archetype == "GenAI":
+            if "jenkins_bullet" in master_brackets and "jenkins_bullet" in template:
                 replacements.append({
-                    "find": orig_val,
-                    "replace": skills_dict[cat]
+                    "find": master_brackets["jenkins_bullet"],
+                    "replace": template["jenkins_bullet"]
+                })
+            if "caad_bullet" in master_brackets and "caad_bullet" in template:
+                replacements.append({
+                    "find": master_brackets["caad_bullet"],
+                    "replace": template["caad_bullet"]
+                })
+        elif archetype == "FullStack":
+            if "stencil_bullet" in master_brackets and "stencil_bullet" in template:
+                replacements.append({
+                    "find": master_brackets["stencil_bullet"],
+                    "replace": template["stencil_bullet"]
                 })
 
-        # Experience bullet replacements
-        for exp_idx, exp in enumerate(template["experience"]):
-            for b_idx, orig_bullet in enumerate(exp["bullets"]):
-                if "[" in orig_bullet:
-                    replacements.append({
-                        "find": orig_bullet,
-                        "replace": experience_list[exp_idx]["bullets"][b_idx]
-                    })
+        # 3. Skills replacements: languages, databases, competencies
+        if "languages" in master_brackets and "languages" in template:
+            replacements.append({
+                "find": master_brackets["languages"],
+                "replace": template["languages"]
+            })
+        if "databases" in master_brackets and "databases" in template:
+            replacements.append({
+                "find": master_brackets["databases"],
+                "replace": template["databases"]
+            })
+        if "competencies" in master_brackets and "competencies" in template:
+            replacements.append({
+                "find": master_brackets["competencies"],
+                "replace": template["competencies"]
+            })
 
-        # 5. Generate Target Document Name & Call Google Docs Customizer
+        # 3. Generate Target Document Name with Collision Check (Step 7 of Skill)
         clean_company = re.sub(r"[^a-zA-Z0-9]", "", company_name) or "Company"
         today_str = time.strftime("%Y%m%d")
-        doc_name = f"Shubham_Bawner_{subtype_key}_{clean_company}_{today_str}"
+        base_name = f"Shubham_Bawner_{archetype}_{clean_company}_{today_str}"
+
+        # Check existing drive docs to avoid Apps Script collision errors
+        try:
+            existing_docs = {d.get("name") for d in self.client.list_documents() if isinstance(d, dict)}
+        except Exception:
+            existing_docs = set()
+
+        doc_name = base_name
+        v = 2
+        while doc_name in existing_docs:
+            doc_name = f"{base_name}_v{v}"
+            v += 1
+
         source_template = f"{archetype} template"
 
         customizer_res = self.client.copy_template_replace_text_bulk(
@@ -145,7 +154,8 @@ class ResumeTailorEngine:
             "doc_id": customizer_res.get("doc_id"),
             "edit_url": customizer_res.get("edit_url"),
             "pdf_url": customizer_res.get("pdf_url"),
-            "local_pdf_path": customizer_res.get("local_pdf_path"),
+            "export_pdf_url": customizer_res.get("export_pdf_url"),
+            "local_pdf_path": None,
             "mode": customizer_res.get("mode"),
             "replacements_applied": customizer_res.get("replacements_applied", []),
             "llm_customization_applied": self.enable_llm_customization,
