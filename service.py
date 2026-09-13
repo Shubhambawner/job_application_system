@@ -46,6 +46,25 @@ class JobEnrichmentService:
         company_name = company_info.get("name") or "Unknown"
         company_domain = company_info.get("domain") or ""
 
+        # Idempotency check: only block if the PREVIOUS attempt actually found something
+        # (DONE or PARTIAL). Failed/errored attempts must be re-triable.
+        job_meta = job.get("metadata") or {}
+        enr_info = job_meta.get("enrichment") or {}
+        prior_state = enr_info.get("status") or ("DONE" if job.get("is_enriched") else None)
+        TERMINAL_STATES = {"DONE", "PARTIAL", "UNKNOWN_COMPANY"}  # real outcomes — skip re-work
+        if prior_state in TERMINAL_STATES:
+            logger.info("Job %s already enriched (state: %s); skipping duplicate scout", job_id, prior_state)
+            return {
+                "status": "success",
+                "enrichment_state": prior_state,
+                "job_id": job_id,
+                "company_name": company_name,
+                "contacts_count": enr_info.get("contacts_count", 0),
+                "emails_found": enr_info.get("emails_found", 0),
+                "reason": enr_info.get("reason", "Already enriched")
+            }
+        # States that allow re-triggering: FAILED, SCOUT_ERROR, NOT_EXPOSED, or no prior attempt
+
         # 1. Fetch existing contacts linked to this job
         links_res = self.supabase.table("job_recruiter_links").select("*, contacts(*)").eq("job_posting_id", job_id).execute()
         existing_links = links_res.data or []
@@ -56,29 +75,59 @@ class JobEnrichmentService:
             if contact:
                 contacts_to_enrich.append(contact)
 
-        # 2. If no recruiter attached, scout new recruiters
+        # 2. If no recruiter attached, scout new recruiters via CDP browser
+        scout_error: Optional[str] = None
         if not contacts_to_enrich and company_name != "Unknown":
-            scouted = self.recruiter_scout.scout_company_recruiters(company_name, max_results=1)
-            for sc in scouted:
-                # Insert into contacts
-                c_payload = {
-                    "name": sc.get("name"),
-                    "headline": sc.get("headline"),
-                    "linkedin_url": sc.get("linkedin_url"),
-                    "contact_type": "RECRUITER",
-                    "company_id": job.get("company_id")
-                }
-                c_res = self.supabase.table("contacts").insert(c_payload).execute()
-                if c_res.data:
-                    new_contact = c_res.data[0]
-                    contacts_to_enrich.append(new_contact)
-                    # Link to job
-                    self.supabase.table("job_recruiter_links").insert({
-                        "job_posting_id": job_id,
-                        "contact_id": new_contact.get("id"),
-                        "role_in_job": "RECRUITER",
-                        "is_primary": True
-                    }).execute()
+            try:
+                scouted = self.recruiter_scout.scout_company_recruiters(company_name, max_results=1)
+                for sc in scouted:
+                    c_payload = {
+                        "name": sc.get("name"),
+                        "headline": sc.get("headline"),
+                        "linkedin_url": sc.get("linkedin_url"),
+                        "contact_type": "RECRUITER",
+                        "company_id": job.get("company_id")
+                    }
+                    c_res = self.supabase.table("contacts").insert(c_payload).execute()
+                    if c_res.data:
+                        new_contact = c_res.data[0]
+                        contacts_to_enrich.append(new_contact)
+                        self.supabase.table("job_recruiter_links").insert({
+                            "job_posting_id": job_id,
+                            "contact_id": new_contact.get("id"),
+                            "role_in_job": "RECRUITER",
+                            "is_primary": True
+                        }).execute()
+            except RuntimeError as e:
+                scout_error = str(e)
+                logger.error("Scout error for job %s: %s", job_id, scout_error)
+
+        # If scout itself errored (CDP down, browser crash, etc.) — write SCOUT_ERROR and
+        # do NOT set enrichment_attempted=True so the next trigger retries from scratch.
+        if scout_error:
+            job_meta["enrichment"] = {
+                "status": "SCOUT_ERROR",
+                "contacts_count": 0,
+                "emails_found": 0,
+                "reason": scout_error,
+                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            }
+            # Intentionally NOT setting job_meta["enrichment_attempted"] = True
+            self.supabase.table("job_postings").update({
+                "is_enriched": False,
+                "metadata": job_meta,
+                "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            }).eq("id", job_id).execute()
+            logger.warning("Job %s marked as SCOUT_ERROR (re-triggerable)", job_id)
+            return {
+                "status": "error",
+                "enrichment_state": "SCOUT_ERROR",
+                "job_id": job_id,
+                "company_name": company_name,
+                "contacts_count": 0,
+                "emails_found": 0,
+                "reason": scout_error
+            }
 
         # 3. For each contact, resolve email if missing
         emails_found = 0
@@ -116,11 +165,12 @@ class JobEnrichmentService:
             is_enriched_flag = False
         else:
             enrichment_state = "NOT_EXPOSED"
-            reason = f"No public recruiters/HR contacts exposed online for '{company_name}'"
+            reason = f"No public recruiters/HR contacts found online for '{company_name}'"
             is_enriched_flag = False
 
-        # 5. Record metadata & update is_enriched flag
-        job_meta = job.get("metadata") or {}
+        # 5. Record metadata & update is_enriched flag.
+        # enrichment_attempted=True marks terminal states (DONE/PARTIAL/NOT_EXPOSED/UNKNOWN_COMPANY)
+        # so they are not re-queued by the daemon. SCOUT_ERROR is handled above and never reaches here.
         job_meta["enrichment"] = {
             "status": enrichment_state,
             "contacts_count": len(contacts_to_enrich),
@@ -128,7 +178,7 @@ class JobEnrichmentService:
             "reason": reason,
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         }
-        job_meta["enrichment_attempted"] = True
+        job_meta["enrichment_attempted"] = True  # Only set for true terminal outcomes
 
         self.supabase.table("job_postings").update({
             "is_enriched": is_enriched_flag,
@@ -147,6 +197,7 @@ class JobEnrichmentService:
             "emails_found": emails_found,
             "reason": reason
         }
+
 
     def process_pending_enrichments(self, limit: int = 10) -> Dict[str, Any]:
         """
@@ -167,11 +218,14 @@ class JobEnrichmentService:
         )
         approved_jobs = res.data or []
 
-        # Filter out jobs where enrichment was already attempted and resulted in NOT_EXPOSED or PARTIAL
+        # Filter: skip jobs where enrichment already reached a terminal outcome
+        # (enrichment_attempted=True). SCOUT_ERROR jobs do NOT have this flag set,
+        # so they naturally reappear here and will be retried automatically.
         jobs = [
             j for j in approved_jobs
             if not (j.get("metadata") or {}).get("enrichment_attempted")
         ][:limit]
+
 
         logger.info("Found %d pending approved job(s) for recruiter/email enrichment", len(jobs))
 
