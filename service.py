@@ -87,20 +87,24 @@ class DashboardDataService:
             return {"error": str(e)}
 
     def get_jobs(self, limit: int = 50, decision: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Fetches jobs list with linked companies."""
+        """Fetches jobs list with linked companies, hiring agencies, and recruiter contacts."""
         if not self.supabase:
             return []
-        query = self.supabase.table("job_postings").select("*, companies(name, domain, logo_url, website_url)").order("created_at", desc=True).limit(limit)
+        query = self.supabase.table("job_postings").select(
+            "*, companies(*), hiring_agencies(*), job_recruiter_links(*, contacts(*))"
+        ).order("created_at", desc=True).limit(limit)
         if decision:
             query = query.eq("decision", decision)
         res = query.execute()
         return res.data or []
 
     def get_job_by_id(self, job_id: str) -> Optional[Dict[str, Any]]:
-        """Fetches single job with full JD, company info, and recruiter links."""
+        """Fetches single job with full JD, company info, hiring agency, and recruiter links."""
         if not self.supabase:
             return None
-        query = self.supabase.table("job_postings").select("*, companies(*), job_recruiter_links(*, contacts(*))").limit(1)
+        query = self.supabase.table("job_postings").select(
+            "*, companies(*), hiring_agencies(*), job_recruiter_links(*, contacts(*))"
+        ).limit(1)
         if "-" in job_id and len(job_id) > 20:
             res = query.eq("id", job_id).execute()
         else:
@@ -134,3 +138,18 @@ class DashboardDataService:
             return []
         res = self.supabase.table("tasks").select("*, task_artifacts(*)").order("created_at", desc=True).limit(limit).execute()
         return res.data or []
+
+    def get_cold_mail_templates(self) -> List[Dict[str, Any]]:
+        """Fetches cold outreach templates with metadata."""
+        from job_cold_mailer_agent.template_store import template_store
+        return template_store.list_templates()
+
+    def get_cold_mail_template(self, template_id: str) -> Optional[Dict[str, Any]]:
+        """Fetches a single cold outreach template by id."""
+        from job_cold_mailer_agent.template_store import template_store
+        return template_store.get_template(template_id)
+
+    def update_cold_mail_template(self, template_id: str, fields: Dict[str, Any]) -> Dict[str, Any]:
+        """Edits a cold outreach template's name/keywords/subject/body_html/is_active."""
+        from job_cold_mailer_agent.template_store import template_store
+        return template_store.update_template(template_id, fields)

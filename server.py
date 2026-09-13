@@ -5,11 +5,12 @@ Exposes REST APIs and serves the consolidated central command dashboard.
 
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 from fastapi import FastAPI, Query, BackgroundTasks
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 import uvicorn
 
 from .config import config
@@ -109,9 +110,11 @@ async def trigger_batch_enrich(background_tasks: BackgroundTasks, limit: int = 1
 
             repo = JobRepository()
             source = LinkedInJobSource()
-            jobs = repo._load_json(repo.jobs_file)
-            un_enriched = [j for j in jobs.values() if not j.get("jrd_text")]
-            target = un_enriched[:limit]
+            if repo.supabase:
+                res = repo.supabase.table("job_postings").select("source_job_id").is_("jrd_text", "null").limit(limit).execute()
+                target = res.data or []
+            else:
+                target = []
             for j in target:
                 jid = j.get("source_job_id")
                 try:
@@ -121,7 +124,6 @@ async def trigger_batch_enrich(background_tasks: BackgroundTasks, limit: int = 1
                 except Exception as ex:
                     logger.warning("Batch enrich error for %s: %s", jid, ex)
                 await asyncio.sleep(2.5)
-            repo.sync_all_to_supabase()
         except Exception as e:
             logger.error("Background batch enrich error: %s", e)
 
@@ -150,12 +152,37 @@ async def get_application_tasks(limit: int = 50):
     return service.get_application_tasks(limit=limit)
 
 
+@app.get("/api/cold-mailer/templates")
+async def get_cold_mail_templates():
+    return service.get_cold_mail_templates()
+
+
+@app.get("/api/cold-mailer/templates/{template_id}")
+async def get_cold_mail_template(template_id: str):
+    template = service.get_cold_mail_template(template_id)
+    if not template:
+        return {"error": "Template not found"}
+    return template
+
+
+class ColdMailTemplatePayload(BaseModel):
+    name: Optional[str] = None
+    keywords: Optional[List[str]] = None
+    subject: Optional[str] = None
+    body_html: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+@app.put("/api/cold-mailer/templates/{template_id}")
+async def update_cold_mail_template(template_id: str, payload: ColdMailTemplatePayload):
+    fields = {k: v for k, v in payload.model_dump().items() if v is not None}
+    return service.update_cold_mail_template(template_id, fields)
+
+
 @app.get("/api/mode")
 async def get_mode():
     return {"mode": get_global_system_mode()}
 
-
-from pydantic import BaseModel
 
 class ModePayload(BaseModel):
     mode: str
