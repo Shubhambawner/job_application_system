@@ -112,6 +112,7 @@ async def fetch_job_detail(job_id: str):
         }
     except ScrapeDetailError as e:
         logger.error("Scrape failed for job %s [%s]: %s", source_job_id, e.reason, e.message)
+        repo.mark_scrape_error(source.source_name, source_job_id, f"[{e.reason}] {e.message}")
         return {
             "status": "error",
             "reason": e.reason,
@@ -121,6 +122,7 @@ async def fetch_job_detail(job_id: str):
         }
     except Exception as e:
         logger.error("Error scraping job detail %s: %s", source_job_id, e)
+        repo.mark_scrape_error(source.source_name, source_job_id, str(e))
         return {"status": "error", "reason": "unexpected_error", "message": str(e)}
 
 
@@ -148,8 +150,10 @@ async def trigger_batch_scrape(background_tasks: BackgroundTasks, limit: int = 1
                     repo.save_job_detail(d)
                 except ScrapeDetailError as e:
                     logger.warning("Batch scrape error for %s [%s]: %s", jid, e.reason, e.message)
+                    repo.mark_scrape_error(source.source_name, jid, f"[{e.reason}] {e.message}")
                 except Exception as ex:
                     logger.warning("Batch scrape error for %s: %s", jid, ex)
+                    repo.mark_scrape_error(source.source_name, jid, str(ex))
                 await asyncio.sleep(2.5)
         except Exception as e:
             logger.error("Background batch scrape error: %s", e)
@@ -165,6 +169,8 @@ async def enrich_job_recruiters(job_id: str):
     try:
         from job_enrichment_system.service import JobEnrichmentService
         enricher = JobEnrichmentService()
+        # enrich_job() persists its own success/error state directly to
+        # job_postings.metadata.enrichment -- no separate logging needed here.
         result = enricher.enrich_job(job_id)
         return result
     except Exception as e:
@@ -196,9 +202,30 @@ async def trigger_redis_reconcile():
         return {"status": "error", "message": str(e)}
 
 
+def _record_filter_error(sb, job_posting_id: Optional[str], message: str) -> None:
+    """
+    Records a failed filter attempt directly on job_postings.metadata.filter_error,
+    mirroring how job_enrichment_system already persists its own error state
+    (job_postings.metadata.enrichment) -- so filter failures stay visible
+    without needing a separate table.
+    """
+    if not sb or not job_posting_id:
+        return
+    try:
+        from datetime import datetime, timezone
+        res = sb.table("job_postings").select("metadata").eq("id", job_posting_id).limit(1).execute()
+        meta = (res.data[0].get("metadata") if res.data else None) or {}
+        meta["filter_error"] = {"message": message[:2000], "timestamp": datetime.now(timezone.utc).isoformat()}
+        sb.table("job_postings").update({"metadata": meta}).eq("id", job_posting_id).execute()
+    except Exception as e:
+        logger.warning("Failed to record filter error for job %s: %s", job_posting_id, e)
+
+
 @app.post("/api/jobs/{job_id}/filter")
 async def filter_job_endpoint(job_id: str):
     """Triggers AI evaluation for a single job posting."""
+    actual_id = None
+    sb = None
     try:
         from job_filter_agent.service import JobFilterService
         from shared.supabase_client import SupabaseManager
@@ -217,6 +244,7 @@ async def filter_job_endpoint(job_id: str):
         actual_id = j.get("id")
         jrd = j.get("jrd_text") or ""
         if len(jrd.strip()) < 50:
+            _record_filter_error(sb, actual_id, "Job description is missing")
             return {"status": "error", "message": "Job description is missing. Please fetch/scrape JD first."}
 
         comp_name = (
@@ -236,6 +264,8 @@ async def filter_job_endpoint(job_id: str):
 
         filter_service = JobFilterService()
         decision = filter_service.filter_and_record_job(actual_id, job_dict)
+        # filter_and_record_job() already persists decision/reason/tier/yoe
+        # directly onto job_postings -- no separate logging needed on success.
         return {
             "status": "success",
             "job_id": actual_id,
@@ -246,6 +276,7 @@ async def filter_job_endpoint(job_id: str):
         }
     except Exception as e:
         logger.error("Error filtering job %s: %s", job_id, e)
+        _record_filter_error(sb, actual_id, str(e))
         return {"status": "error", "message": str(e)}
 
 
@@ -272,6 +303,8 @@ async def tailor_resume_endpoint(job_id: str):
             return {"status": "error", "message": f"Job is not approved (decision: {j.get('decision')}). Resume tailoring requires Filter YES."}
 
         resume_service = ResumeTailorService()
+        # tailor_for_job() persists both success and failure directly to
+        # tailored_resumes (status='success'/'FAILED') -- no separate logging needed.
         result = resume_service.tailor_for_job(actual_id)
         return result
     except Exception as e:
@@ -302,11 +335,16 @@ async def draft_cold_mail_endpoint(job_id: str):
             return {"status": "error", "message": f"Job is not approved (decision: {j.get('decision')}). Cold outreach requires Filter YES."}
 
         cold_mailer = ColdMailerService()
+        # draft_for_job() persists both success and failure directly to
+        # cold_email_drafts (status='DRAFTED'/'FAILED') -- no separate logging needed.
         result = cold_mailer.draft_for_job(actual_id)
         return result
     except Exception as e:
         logger.error("Error drafting cold email for %s: %s", job_id, e)
         return {"status": "error", "message": str(e)}
+
+
+APPLICATION_TERMINAL_STATUSES = ["SUBMITTED", "READY_FOR_REVIEW", "COMPLETED"]
 
 
 @app.post("/api/jobs/{job_id}/enqueue-application")
@@ -334,6 +372,26 @@ async def enqueue_application_endpoint(job_id: str, force: bool = Query(False)):
 
         if j.get("decision") != "YES":
             return {"status": "error", "message": f"Job is not approved (decision: {j.get('decision')}). Application requires Filter YES."}
+
+        # Terminal Rule: a job already SUBMITTED/READY_FOR_REVIEW/COMPLETED must
+        # never be re-enqueued, even with force=True -- force only bypasses the
+        # "already actively running" guard below, not a genuine prior success.
+        submitted_task = (
+            sb.table("tasks")
+            .select("id, status")
+            .eq("job_url", apply_url)
+            .in_("status", APPLICATION_TERMINAL_STATUSES)
+            .order("created_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+        if submitted_task.data and len(submitted_task.data) > 0:
+            prior = submitted_task.data[0]
+            return {
+                "status": "blocked",
+                "message": f"Application already {prior.get('status')} (task {prior.get('id')}). Re-application is not allowed once submitted.",
+                "task_id": prior.get("id")
+            }
 
         # Find linked tailored resume if available
         resume_url = None

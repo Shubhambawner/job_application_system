@@ -1293,7 +1293,10 @@
         case 'resume':
           return `<button onclick="triggerTailorJob('${selectedJobId}')" class="${solidBtn}">📄 Re-tailor</button>`;
         case 'cold_mail':
-          return `<button onclick="triggerColdMailJob('${selectedJobId}')" class="${solidBtn}">✉️ Re-draft</button>`;
+          if (stageStatus === 'DRAFTED') {
+            return `<button disabled class="px-2.5 py-1 rounded bg-emerald-100 text-emerald-950 border border-emerald-300 text-[11px] font-bold cursor-default" title="A draft already exists for this job">✔️ Already Drafted</button>`;
+          }
+          return `<button onclick="triggerColdMailJob('${selectedJobId}')" class="${solidBtn}">✉️ Draft Cold Mail</button>`;
         case 'application':
           if (isJobInFlight || ['QUEUED', 'PROCESSING', 'CLAIMED'].includes(stageStatus)) {
             return `<button disabled class="${disabledBtn}" title="Application is currently in-flight. Not eligible for retry.">⏳ App In-Flight</button>`;
@@ -1819,7 +1822,15 @@
       try {
         const res = await fetch(`/api/jobs/${jobId}/draft-cold-mail`, { method: 'POST' });
         const data = await res.json();
-        showToast(`Cold mail drafted for ${data.recipient_name || 'Recruiter'}!`, 'success');
+        if (data.status === 'error') {
+          showToast(`Cold mail draft failed: ${data.message || 'Unknown error'}`, 'error');
+        } else if (data.status === 'already_drafted') {
+          showToast('A draft already exists for this job — skipped duplicate draft.', 'info');
+        } else if (data.status === 'skipped') {
+          showToast(data.message || 'Cold mail drafting was skipped.', 'info');
+        } else {
+          showToast(`Cold mail drafted for ${data.recipient_name || 'Recruiter'}!`, 'success');
+        }
         await loadAllJobs(false);
         if (selectedJobId === jobId) selectJob(jobId);
       } catch (e) {

@@ -551,11 +551,14 @@ class DashboardDataService:
                         "url": pdf_url
                     })
 
+                row_status = (r.get("status") or "success").lower()
+                is_failed = row_status == "failed"
                 resume_runs.append({
                     "run_number": idx,
                     "id": r.get("id"),
                     "timestamp": r.get("created_at"),
-                    "status": "TAILORED",
+                    "status": "FAILED" if is_failed else "TAILORED",
+                    "summary": r.get("error_message") if is_failed else None,
                     "template_name": r.get("template_name") or r.get("resume_subtype"),
                     "metrics": {
                         "template": r.get("template_name") or "Standard ATS",
@@ -601,6 +604,7 @@ class DashboardDataService:
                     "id": d.get("id"),
                     "timestamp": d.get("created_at"),
                     "status": d.get("status") or "DRAFTED",
+                    "summary": d.get("error_message"),
                     "metrics": {
                         "recipient": d.get("recipient_name"),
                         "email": d.get("recipient_email"),
