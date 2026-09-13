@@ -97,7 +97,7 @@ class JobRepository:
                     if fc.data:
                         comp_id = fc.data[0].get("id")
 
-            # Check existing status to avoid overwriting ENRICHED status
+            # Check existing status to avoid overwriting SCRAPED / ready status
             existing_res = (
                 self.supabase.table("job_postings")
                 .select("status")
@@ -126,7 +126,7 @@ class JobRepository:
             logger.error("Supabase summary sync error for job %s: %s", summary.job_id, e)
 
     def save_job_detail(self, detail: ScrapedJobDetail) -> None:
-        """Upserts Stage 2 enriched job details with companies, agencies, and contacts to Supabase."""
+        """Upserts Stage 2 full detail scraped jobs with JD text, companies, agencies, and contacts to Supabase."""
         if not self.supabase:
             logger.warning("Supabase not available; skipping save_job_detail")
             return
@@ -190,7 +190,7 @@ class JobRepository:
                 "posted_time_raw": detail.posted_time_raw,
                 "applicant_count": detail.applicant_count,
                 "jrd_text": detail.jrd_text,
-                "status": "ENRICHED",
+                "status": "SCRAPED",
                 "metadata": detail.metadata or {}
             }
             j_res = (

@@ -70,17 +70,18 @@ class JobSearchService:
         if config_id:
             self.repo.update_search_config_poll_time(config_id, len(new_jobs))
 
-        enriched_count = 0
-        if auto_enrich:
-            # Enrich all newly found jobs (or up to enrich_limit)
-            enrich_limit = max_enrich_jobs if max_enrich_jobs is not None else max(len(new_jobs), 25)
-            jobs_to_enrich = list(new_jobs)
-            if len(jobs_to_enrich) < enrich_limit:
-                unprocessed = self.repo.list_unprocessed_jobs(limit=enrich_limit - len(jobs_to_enrich))
+        scraped_details_count = 0
+        should_scrape_details = auto_enrich if auto_enrich is not None else True
+        if should_scrape_details:
+            # Scrape full details (JD text, apply links) for all newly found jobs (or up to detail_limit)
+            detail_limit = max_enrich_jobs if max_enrich_jobs is not None else max(len(new_jobs), 25)
+            jobs_to_scrape = list(new_jobs)
+            if len(jobs_to_scrape) < detail_limit:
+                unprocessed = self.repo.list_unprocessed_jobs(limit=detail_limit - len(jobs_to_scrape))
                 for up in unprocessed:
                     jid = up.get("source_job_id")
-                    if not any(j.job_id == jid for j in jobs_to_enrich):
-                        jobs_to_enrich.append(ScrapedJobSummary(
+                    if not any(j.job_id == jid for j in jobs_to_scrape):
+                        jobs_to_scrape.append(ScrapedJobSummary(
                             job_id=jid,
                             title=up.get("title", ""),
                             company_name=up.get("company_name", ""),
@@ -92,22 +93,23 @@ class JobSearchService:
                             raw_data=up
                         ))
 
-            if jobs_to_enrich:
-                target_batch = jobs_to_enrich[:enrich_limit]
-                logger.info("Enriching %d jobs...", len(target_batch))
+            if jobs_to_scrape:
+                target_batch = jobs_to_scrape[:detail_limit]
+                logger.info("Scraping full JD details for %d jobs...", len(target_batch))
                 for idx, summary in enumerate(target_batch):
-                    logger.info("[%d/%d] Enriching job: %s (%s)", idx + 1, len(target_batch), summary.title, summary.company_name)
-                    detail = await source.enrich_job_detail(summary.job_id)
+                    logger.info("[%d/%d] Scraping details for job: %s (%s)", idx + 1, len(target_batch), summary.title, summary.company_name)
+                    detail = await source.scrape_job_detail(summary.job_id)
                     if detail:
                         self.repo.save_job_detail(detail)
-                        enriched_count += 1
+                        scraped_details_count += 1
                     await asyncio.sleep(2.0)
 
         result_stats = {
             "source": source_name,
             "total_cards": len(summaries),
             "new_jobs": len(new_jobs),
-            "enriched_jobs": enriched_count
+            "scraped_details": scraped_details_count,
+            "enriched_jobs": scraped_details_count  # Backwards compatibility key
         }
         logger.info("Poll run complete: %s", result_stats)
         return result_stats

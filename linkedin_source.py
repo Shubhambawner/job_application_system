@@ -165,13 +165,14 @@ class LinkedInJobSource(BaseJobSource):
 
         return results
 
-    async def enrich_job_detail(
+    async def scrape_job_detail(
         self,
         job_id: str,
         job_url: Optional[str] = None
     ) -> Optional[ScrapedJobDetail]:
         """
-        Enriches a single job by visiting its view page and running scrape_script2.js.
+        Scrapes full job details (JD text, company info, workplace type, apply URLs)
+        by visiting the job view page and evaluating scrape_script2.js.
         """
         target_url = job_url or f"https://www.linkedin.com/jobs/view/{job_id}/"
 
@@ -254,5 +255,8 @@ class LinkedInJobSource(BaseJobSource):
                     extracted_at=data.get("extractedAt")
                 )
             except Exception as e:
-                logger.error("Error during enrich_job_detail for job %s: %s", job_id, e)
+                logger.error("Error during scrape_job_detail for job %s: %s", job_id, e)
                 return None
+
+    # Backwards-compatible alias for existing callers
+    enrich_job_detail = scrape_job_detail
