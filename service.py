@@ -418,6 +418,7 @@ class DashboardDataService:
             },
             "data": {
                 "jrd_text": jrd,
+                "jrd_html": job.get("jrd_html"),
                 "source_job_id": job.get("source_job_id"),
                 "location": job.get("location"),
                 "employment_type": job.get("employment_type"),
