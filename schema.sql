@@ -72,14 +72,31 @@ CREATE TABLE IF NOT EXISTS public.job_recruiter_links (
 
 CREATE TABLE IF NOT EXISTS public.source_poll_configs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    source_name TEXT UNIQUE NOT NULL,
+    config_id TEXT UNIQUE,
+    name TEXT,
+    source_name TEXT NOT NULL,
     search_url TEXT NOT NULL,
     cron_interval_minutes INT DEFAULT 120,
+    max_pages INT DEFAULT 1,
+    auto_enrich BOOLEAN DEFAULT TRUE,
+    max_enrich_per_run INT DEFAULT 25,
     is_active BOOLEAN DEFAULT TRUE,
     last_polled_at TIMESTAMPTZ,
     last_job_id TEXT,
     cursor_offset INT DEFAULT 0,
+    total_jobs_scraped INT DEFAULT 0,
     created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.source_states (
+    source_name TEXT PRIMARY KEY,
+    cursor_offset INT DEFAULT 0,
+    last_polled_at TIMESTAMPTZ,
+    total_seen_in_batch INT DEFAULT 0,
+    new_jobs_in_batch INT DEFAULT 0,
+    seen_job_ids JSONB DEFAULT '[]'::jsonb,
+    metadata JSONB DEFAULT '{}'::jsonb,
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -101,6 +118,7 @@ ALTER TABLE public.contacts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.job_postings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.job_recruiter_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.source_poll_configs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.source_states ENABLE ROW LEVEL SECURITY;
 
 -- 3. Anon Access Policies (matching job_application_agent pattern)
 DROP POLICY IF EXISTS "Allow anon all on companies" ON public.companies;
@@ -126,4 +144,9 @@ CREATE POLICY "Allow anon all on job_recruiter_links" ON public.job_recruiter_li
 DROP POLICY IF EXISTS "Allow anon all on source_poll_configs" ON public.source_poll_configs;
 CREATE POLICY "Allow anon all on source_poll_configs" ON public.source_poll_configs
     FOR ALL TO anon USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow anon all on source_states" ON public.source_states;
+CREATE POLICY "Allow anon all on source_states" ON public.source_states
+    FOR ALL TO anon USING (true) WITH CHECK (true);
+
 

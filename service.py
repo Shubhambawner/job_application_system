@@ -28,7 +28,7 @@ class JobSearchService:
         source_name: str = "linkedin",
         max_pages: int = 1,
         auto_enrich: bool = True,
-        max_enrich_jobs: int = 5,
+        max_enrich_jobs: Optional[int] = None,
         stop_if_all_seen: bool = True,
         config_id: Optional[str] = None
     ) -> Dict[str, Any]:
@@ -72,10 +72,11 @@ class JobSearchService:
 
         enriched_count = 0
         if auto_enrich:
-            # Pick from new jobs first, then fall back to any un-enriched jobs
+            # Enrich all newly found jobs (or up to enrich_limit)
+            enrich_limit = max_enrich_jobs if max_enrich_jobs is not None else max(len(new_jobs), 25)
             jobs_to_enrich = list(new_jobs)
-            if len(jobs_to_enrich) < max_enrich_jobs:
-                unprocessed = self.repo.list_unprocessed_jobs(limit=max_enrich_jobs - len(jobs_to_enrich))
+            if len(jobs_to_enrich) < enrich_limit:
+                unprocessed = self.repo.list_unprocessed_jobs(limit=enrich_limit - len(jobs_to_enrich))
                 for up in unprocessed:
                     jid = up.get("source_job_id")
                     if not any(j.job_id == jid for j in jobs_to_enrich):
@@ -92,7 +93,7 @@ class JobSearchService:
                         ))
 
             if jobs_to_enrich:
-                target_batch = jobs_to_enrich[:max_enrich_jobs]
+                target_batch = jobs_to_enrich[:enrich_limit]
                 logger.info("Enriching %d jobs...", len(target_batch))
                 for idx, summary in enumerate(target_batch):
                     logger.info("[%d/%d] Enriching job: %s (%s)", idx + 1, len(target_batch), summary.title, summary.company_name)

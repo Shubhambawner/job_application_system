@@ -22,9 +22,22 @@
 
   // 1. Expand hidden/truncated job description if button exists
   try {
-    const expandBtn = document.querySelector('[data-testid="expandable-text-button"], button[aria-label*="more"], button[aria-label*="More"]');
-    if (expandBtn && expandBtn.offsetParent !== null) {
-      expandBtn.click();
+    const expandBtns = [...document.querySelectorAll('button, a')].filter(b => {
+      const aria = (b.getAttribute('aria-label') || '').toLowerCase();
+      const txt = (b.innerText || '').toLowerCase().trim();
+      return (
+        b.matches('[data-testid="expandable-text-button"]') ||
+        aria.includes('more') ||
+        txt === 'more' ||
+        txt === '…more' ||
+        txt === '...more' ||
+        txt.endsWith('more')
+      );
+    });
+    for (const btn of expandBtns) {
+      if (btn.offsetParent !== null) {
+        btn.click();
+      }
     }
   } catch (e) {
     // Ignore click errors
@@ -130,27 +143,69 @@
   let easyApply = false;
   let rawApplyUrl = null;
   let cleanApplyUrl = null;
+  let isClosed = false;
 
-  const easyApplyEl = document.querySelector('a[aria-label*="Easy Apply"], button[aria-label*="Easy Apply"], a[href*="/apply/"]');
-  if (easyApplyEl) {
+  const pageBodyText = document.body.innerText;
+  if (/Not currently accepting applications|No longer accepting applications/i.test(pageBodyText)) {
+    isClosed = true;
+  }
+
+  // 1. Check for LinkedIn's explicit External Apply button (topcard)
+  const extApplyEl = document.querySelector('a[aria-label*="Apply on company website"], a[aria-label*="Apply on company site"]');
+
+  // 2. Check for LinkedIn's explicit Easy Apply button (topcard)
+  const easyApplyEl = document.querySelector('a[aria-label*="Easy Apply to this job"], button[aria-label*="Easy Apply to this job"], a[aria-label="Easy Apply"], button[aria-label="Easy Apply"], a[href*="/apply/?openSDUIApplyFlow=true"]');
+
+  if (extApplyEl) {
+    easyApply = false;
+    rawApplyUrl = extApplyEl.href;
+    try {
+      const u = new URL(rawApplyUrl);
+      const redirectParam = u.searchParams.get("url");
+      cleanApplyUrl = redirectParam ? decodeURIComponent(redirectParam) : rawApplyUrl;
+    } catch (e) {
+      cleanApplyUrl = rawApplyUrl;
+    }
+  } else if (easyApplyEl) {
     easyApply = true;
+    rawApplyUrl = easyApplyEl.getAttribute('href') || null;
     cleanApplyUrl = window.location.href.split("?")[0];
   } else {
-    const extApplyLink = document.querySelector('a[href*="/safety/go/"], a[href*="apply"], a[data-tracking-control-name*="apply"]');
-    if (extApplyLink) {
-      rawApplyUrl = extApplyLink.href;
-      try {
-        const u = new URL(rawApplyUrl);
-        const redirectParam = u.searchParams.get("url");
-        if (redirectParam) {
-          cleanApplyUrl = decodeURIComponent(redirectParam);
-        } else {
+    // Fallback: Look in the topcard / header area (above the About the Job section)
+    const aboutH2 = [...document.querySelectorAll('h2, h3')].find(h => /^About the job/i.test(normText(h) || ''));
+    const topArea = aboutH2 ? (aboutH2.closest('main') || aboutH2.closest('article') || document.body) : document.body;
+
+    const candidateLinks = [...topArea.querySelectorAll('a, button')].filter(el => {
+      if (aboutH2 && (el.compareDocumentPosition(aboutH2) & Node.DOCUMENT_POSITION_PRECEDING)) {
+        return false;
+      }
+      const txt = normText(el) || '';
+      return /^Apply$/i.test(txt) || /^Easy Apply$/i.test(txt);
+    });
+
+    for (const el of candidateLinks) {
+      const txt = normText(el) || '';
+      if (/^Easy Apply$/i.test(txt)) {
+        easyApply = true;
+        cleanApplyUrl = window.location.href.split("?")[0];
+        break;
+      } else if (/^Apply$/i.test(txt) && el.tagName === 'A' && el.href) {
+        easyApply = false;
+        rawApplyUrl = el.href;
+        try {
+          const u = new URL(rawApplyUrl);
+          const redirectParam = u.searchParams.get("url");
+          cleanApplyUrl = redirectParam ? decodeURIComponent(redirectParam) : rawApplyUrl;
+        } catch (e) {
           cleanApplyUrl = rawApplyUrl;
         }
-      } catch (e) {
-        cleanApplyUrl = rawApplyUrl;
+        break;
       }
     }
+  }
+
+  if (!cleanApplyUrl && jobId) {
+    cleanApplyUrl = `https://www.linkedin.com/jobs/view/${jobId}/`;
   }
 
   // 7. JRD (Job Role Description)
@@ -184,18 +239,24 @@
     const headings = [...document.querySelectorAll('h2, h3, h4')];
     const aboutHeader = headings.find(h => /^About the job/i.test(normText(h)));
     if (aboutHeader) {
-      // Check next sibling element or parent's next sibling
-      const candidateSibling = aboutHeader.nextElementSibling || aboutHeader.parentElement?.nextElementSibling;
-      if (candidateSibling && normText(candidateSibling)?.length > 50) {
-        jrdText = normText(candidateSibling);
-        jrdHtml = candidateSibling.innerHTML;
+      // 1. Check parent's next sibling (exact match for job_detail_page.html SDUI layout: <p> sibling with 4k+ chars)
+      const parentNextSib = aboutHeader.parentElement?.nextElementSibling;
+      if (parentNextSib && normText(parentNextSib)?.length > 50) {
+        jrdText = normText(parentNextSib);
+        jrdHtml = parentNextSib.innerHTML;
       } else {
-        const parentContainer = aboutHeader.closest('section') || aboutHeader.closest('article') || aboutHeader.parentElement?.parentElement;
-        if (parentContainer) {
-          const txt = normText(parentContainer);
-          if (txt && txt.length > 50) {
-            jrdText = txt;
-            jrdHtml = parentContainer.innerHTML;
+        const candidateSibling = aboutHeader.nextElementSibling;
+        if (candidateSibling && normText(candidateSibling)?.length > 50) {
+          jrdText = normText(candidateSibling);
+          jrdHtml = candidateSibling.innerHTML;
+        } else {
+          const parentContainer = aboutHeader.closest('section') || aboutHeader.closest('article') || aboutHeader.parentElement?.parentElement;
+          if (parentContainer) {
+            const txt = normText(parentContainer);
+            if (txt && txt.length > 50) {
+              jrdText = txt;
+              jrdHtml = parentContainer.innerHTML;
+            }
           }
         }
       }
@@ -316,6 +377,7 @@
     applicantCount,
     application: {
       easyApply,
+      isClosed,
       rawApplyUrl,
       cleanApplyUrl: cleanApplyUrl || (jobId ? `https://www.linkedin.com/jobs/view/${jobId}/` : null)
     },

@@ -144,6 +144,15 @@
     let company = null;
     let location = null;
 
+    // Check for explicit company link/element inside card first
+    const compEl = card.querySelector('a[href*="/company/"], [class*="job-card-container__company-name"], [class*="primary-description"]');
+    if (compEl) {
+      const cTxt = text(compEl);
+      if (cTxt && !cTxt.includes("Verified") && cTxt.length > 1) {
+        company = cTxt;
+      }
+    }
+
     if (titleIndex >= 0) {
       const candidates = cleanedTexts.slice(titleIndex + 1);
 
@@ -161,7 +170,7 @@
         );
       });
 
-      company = useful[0] || null;
+      if (!company) company = useful[0] || null;
       location = useful[1] || null;
     }
 

@@ -1,6 +1,6 @@
 """
-Manual / Scheduled Sync CLI from local data_storage to Supabase.
-Safely upserts all cached companies, contacts, and job postings to remote Postgres tables.
+Live Supabase Status & Verification CLI.
+Reports row counts and connection health for remote Postgres tables.
 """
 
 import logging
@@ -16,9 +16,9 @@ def main():
         print("Error: Supabase client is not configured or SUPABASE_URL / SUPABASE_KEY missing.")
         return
 
-    print("Initiating full sync of local data_storage to Supabase...")
+    print("Checking live Supabase entities...")
     stats = repo.sync_all_to_supabase()
-    print(f"Sync finished: {stats['companies']} companies, {stats['contacts']} contacts, {stats['jobs']} jobs.")
+    print(f"Supabase status: {stats['companies']} companies, {stats['contacts']} contacts, {stats['jobs']} jobs.")
 
 
 if __name__ == "__main__":
