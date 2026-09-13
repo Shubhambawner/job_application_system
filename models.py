@@ -59,7 +59,6 @@ class ScrapedJobDetail:
     applicant_count: Optional[str] = None
     easy_apply: bool = False
     apply_url: str = ""
-    raw_apply_url: Optional[str] = None
     jrd_text: Optional[str] = None
     contacts: List[ContactData] = field(default_factory=list)
     similar_jobs: List[Dict[str, Any]] = field(default_factory=list)

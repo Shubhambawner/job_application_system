@@ -49,7 +49,6 @@ CREATE TABLE IF NOT EXISTS public.job_postings (
     employment_type TEXT, -- 'Full-time', 'Contract', etc.
     apply_type TEXT DEFAULT 'external', -- 'easy_apply', 'external'
     apply_url TEXT NOT NULL,
-    raw_apply_url TEXT,
     posted_time_raw TEXT,
     applicant_count TEXT,
     jrd_text TEXT,

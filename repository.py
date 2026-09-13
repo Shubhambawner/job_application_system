@@ -186,7 +186,6 @@ class JobRepository:
                 "employment_type": detail.employment_type,
                 "apply_type": "easy_apply" if detail.easy_apply else "external",
                 "apply_url": detail.apply_url or f"https://www.linkedin.com/jobs/view/{detail.job_id}/",
-                "raw_apply_url": detail.raw_apply_url,
                 "posted_time_raw": detail.posted_time_raw,
                 "applicant_count": detail.applicant_count,
                 "jrd_text": detail.jrd_text,
