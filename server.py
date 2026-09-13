@@ -65,9 +65,10 @@ async def get_job_detail(job_id: str):
     return job
 
 
-@app.post("/api/jobs/{job_id}/enrich")
-async def enrich_job(job_id: str):
-    """Enriches a specific job posting on-demand with full JD and company contacts."""
+@app.post("/api/jobs/{job_id}/fetch-detail")
+@app.post("/api/jobs/{job_id}/enrich")  # Backward compatibility alias
+async def fetch_job_detail(job_id: str):
+    """Fetches and scrapes full JD and posted recruiters from LinkedIn for a specific job."""
     try:
         from job_search_system.linkedin_source import LinkedInJobSource
         from job_search_system.repository import JobRepository
@@ -82,7 +83,7 @@ async def enrich_job(job_id: str):
                 if res.data:
                     source_job_id = res.data[0].get("source_job_id")
 
-        detail = await source.enrich_job_detail(source_job_id)
+        detail = await source.scrape_job_detail(source_job_id)
         if detail and detail.jrd_text:
             repo.save_job_detail(detail)
             return {
@@ -95,13 +96,14 @@ async def enrich_job(job_id: str):
             }
         return {"status": "error", "message": "Failed to extract job description from page"}
     except Exception as e:
-        logger.error("Error enriching job %s: %s", job_id, e)
+        logger.error("Error scraping job detail %s: %s", job_id, e)
         return {"status": "error", "message": str(e)}
 
 
-@app.post("/api/jobs/enrich-batch")
-async def trigger_batch_enrich(background_tasks: BackgroundTasks, limit: int = 10):
-    """Triggers background enrichment pass for up to `limit` un-enriched jobs."""
+@app.post("/api/jobs/scrape-batch")
+@app.post("/api/jobs/enrich-batch")  # Backward compatibility alias
+async def trigger_batch_scrape(background_tasks: BackgroundTasks, limit: int = 10):
+    """Triggers background scraping pass to fetch JDs for up to `limit` jobs without full text."""
     async def _run_batch():
         try:
             from job_search_system.linkedin_source import LinkedInJobSource
@@ -118,18 +120,44 @@ async def trigger_batch_enrich(background_tasks: BackgroundTasks, limit: int = 1
             for j in target:
                 jid = j.get("source_job_id")
                 try:
-                    d = await source.enrich_job_detail(jid)
+                    d = await source.scrape_job_detail(jid)
                     if d and d.jrd_text:
                         repo.save_job_detail(d)
                 except Exception as ex:
-                    logger.warning("Batch enrich error for %s: %s", jid, ex)
+                    logger.warning("Batch scrape error for %s: %s", jid, ex)
                 await asyncio.sleep(2.5)
         except Exception as e:
-            logger.error("Background batch enrich error: %s", e)
+            logger.error("Background batch scrape error: %s", e)
 
     import asyncio
     asyncio.create_task(_run_batch())
-    return {"status": "started", "message": f"Background batch enrichment triggered for up to {limit} jobs."}
+    return {"status": "started", "message": f"Background batch JD fetch triggered for up to {limit} jobs."}
+
+
+@app.post("/api/jobs/{job_id}/enrich-recruiters")
+async def enrich_job_recruiters(job_id: str):
+    """Performs real enrichment: scouts recruiter contacts and discovers verified corporate emails."""
+    try:
+        from job_enrichment_system.service import JobEnrichmentService
+        enricher = JobEnrichmentService()
+        result = enricher.enrich_job(job_id)
+        return result
+    except Exception as e:
+        logger.error("Error running recruiter enrichment on %s: %s", job_id, e)
+        return {"status": "error", "message": str(e)}
+
+
+@app.post("/api/enrichment/process-pending")
+async def process_pending_enrichment(limit: int = 10):
+    """Runs recruiter & email discovery on pending approved (YES) jobs."""
+    try:
+        from job_enrichment_system.service import JobEnrichmentService
+        enricher = JobEnrichmentService()
+        results = enricher.process_pending_enrichments(limit=limit)
+        return {"status": "success", "processed": len(results), "details": results}
+    except Exception as e:
+        logger.error("Error processing pending enrichments: %s", e)
+        return {"status": "error", "message": str(e)}
 
 
 @app.get("/api/contacts")

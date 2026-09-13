@@ -167,8 +167,8 @@
             <tr>
               <th class="p-3">Company & Title</th>
               <th class="p-3">Apply Link</th>
-              <th class="p-3">Recruiters</th>
-              <th class="p-3">JD / Enrichment</th>
+              <th class="p-3">Recruiters / Enrichment</th>
+              <th class="p-3">Job Description</th>
               <th class="p-3">Decision</th>
               <th class="p-3">Resume Subtype</th>
               <th class="p-3">Outreach Template</th>
@@ -669,17 +669,31 @@
         const dec = j.decision || 'PENDING';
         const decClass = dec === 'YES' ? 'text-emerald-400 bg-emerald-950/60 border border-emerald-800' : (dec === 'NO' ? 'text-rose-400 bg-rose-950/60 border border-rose-800' : 'text-slate-400 bg-slate-800');
         
-        const recruiterCount = (j.job_recruiter_links && j.job_recruiter_links.length) || 0;
-        const recruiterBadge = recruiterCount > 0
-          ? `<span class="px-2 py-0.5 rounded bg-purple-950/80 text-purple-300 border border-purple-800 text-[10px] font-semibold inline-flex items-center gap-1 shadow-sm">👥 ${recruiterCount} linked</span>`
-          : `<span class="text-slate-500 text-[11px]">-</span>`;
+        const links = j.job_recruiter_links || [];
+        const recruiterCount = links.length;
+        const emailsCount = links.filter(l => l.contacts && l.contacts.email).length;
+        const enrichMeta = (j.metadata && j.metadata.enrichment) || {};
+        const enrichStatus = enrichMeta.status || (j.is_enriched ? 'DONE' : (recruiterCount > 0 ? (emailsCount > 0 ? 'DONE' : 'PARTIAL') : null));
+
+        let recruiterBadge = '';
+        if (enrichStatus === 'DONE' || (recruiterCount > 0 && emailsCount > 0)) {
+          recruiterBadge = `<span class="px-2 py-0.5 rounded bg-purple-950/80 text-purple-300 border border-purple-800 text-[10px] font-semibold inline-flex items-center gap-1 shadow-sm" title="${emailsCount} verified recruiter email(s) found">✉️ Enriched (${emailsCount})</span>`;
+        } else if (enrichStatus === 'PARTIAL' || (recruiterCount > 0 && emailsCount === 0)) {
+          recruiterBadge = `<span class="px-2 py-0.5 rounded bg-amber-950/80 text-amber-400 border border-amber-800 text-[10px] font-semibold inline-flex items-center gap-1 shadow-sm" title="${recruiterCount} recruiter(s) linked, no verified corporate email discovered">👥 Linked (${recruiterCount} no mail)</span>`;
+        } else if (enrichStatus === 'NOT_EXPOSED') {
+          recruiterBadge = `<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 text-[10px] inline-flex items-center gap-1" title="No public recruiters or contacts found">🚫 Not Exposed</span>`;
+        } else if (enrichStatus === 'ERROR') {
+          recruiterBadge = `<span class="px-2 py-0.5 rounded bg-rose-950/80 text-rose-400 border border-rose-800 text-[10px] inline-flex items-center gap-1" title="${escapeHtml(enrichMeta.reason || 'Enrichment failed')}">⚠️ Error</span>`;
+        } else {
+          recruiterBadge = `<span class="text-slate-500 text-[11px]">-</span>`;
+        }
 
         const jdBadge = j.jrd_text 
           ? `<div class="flex items-center gap-1.5">
-               <span class="px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-400 border border-emerald-800 text-[10px] font-semibold">&check; Enriched</span>
+               <span class="px-2 py-0.5 rounded bg-sky-950/80 text-sky-400 border border-sky-800 text-[10px] font-semibold">&check; Scraped</span>
                <span class="text-[9px] text-slate-400 font-mono">(${Math.round(j.jrd_text.length / 5)}w)</span>
              </div>`
-          : `<button onclick="event.stopPropagation(); enrichJobNow('${j.id}')" id="btn-enrich-${j.id}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[10px] font-medium transition flex items-center gap-1">
+          : `<button onclick="event.stopPropagation(); fetchJobDetailNow('${j.id}')" id="btn-fetch-${j.id}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[10px] font-medium transition flex items-center gap-1">
                <svg class="w-3 h-3 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
                <span>Fetch JD</span>
              </button>`;
@@ -1030,13 +1044,47 @@
 
       document.getElementById('drawer-linkedin-btn').href = `https://www.linkedin.com/jobs/view/${job.source_job_id}/`;
 
-      // 2. Section: Recruiters
+      // 2. Section: Recruiters & True Enrichment
       const links = job.job_recruiter_links || [];
+      const recruiterCount = links.length;
+      const emailsCount = links.filter(l => l.contacts && l.contacts.email).length;
+      const enrichMeta = (job.metadata && job.metadata.enrichment) || {};
+      const enrichStatus = enrichMeta.status || (job.is_enriched ? 'DONE' : (recruiterCount > 0 ? (emailsCount > 0 ? 'DONE' : 'PARTIAL') : null));
+
       document.getElementById('pill-recruiter-count').innerText = links.length;
-      document.getElementById('drawer-recruiters-badge').innerText = `${links.length} Linked`;
+      const recruitersBadge = document.getElementById('drawer-recruiters-badge');
+      if (enrichStatus === 'DONE' || (recruiterCount > 0 && emailsCount > 0)) {
+        recruitersBadge.innerText = `✉️ Enriched (${emailsCount} emails)`;
+        recruitersBadge.className = "px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-800 text-[10px] font-semibold";
+      } else if (enrichStatus === 'PARTIAL' || (recruiterCount > 0 && emailsCount === 0)) {
+        recruitersBadge.innerText = `👥 Partial (${recruiterCount} linked, no email)`;
+        recruitersBadge.className = "px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 text-[10px] font-semibold";
+      } else if (enrichStatus === 'NOT_EXPOSED') {
+        recruitersBadge.innerText = `🚫 Not Exposed`;
+        recruitersBadge.className = "px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 text-[10px] font-semibold";
+      } else if (enrichStatus === 'ERROR') {
+        recruitersBadge.innerText = `⚠️ Error`;
+        recruitersBadge.className = "px-2 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-800 text-[10px] font-semibold";
+      } else {
+        recruitersBadge.innerText = `Pending Enrichment`;
+        recruitersBadge.className = "px-2 py-0.5 rounded bg-slate-800 text-slate-500 border border-slate-700 text-[10px] font-semibold";
+      }
+
       const contactsList = document.getElementById('drawer-contacts-list');
       if (links.length > 0) {
-        contactsList.innerHTML = links.map(l => {
+        let partialWarning = '';
+        if (emailsCount === 0) {
+          partialWarning = `
+            <div class="col-span-full p-2.5 bg-amber-950/40 rounded border border-amber-800/60 text-[11px] text-amber-300 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span>⚠️</span>
+                <span>Recruiter profile linked from posting, but verified corporate email could not be located via email discovery.</span>
+              </div>
+              <button onclick="enrichJobRecruitersNow('${job.id}')" id="btn-scout-${job.id}" class="px-2.5 py-1 rounded bg-amber-900/80 hover:bg-amber-800 text-amber-200 text-[10px] font-semibold transition whitespace-nowrap">Retry Discovery</button>
+            </div>
+          `;
+        }
+        contactsList.innerHTML = partialWarning + links.map(l => {
           const c = l.contacts || {};
           const cName = c.name || 'Recruiter';
           const cAvatar = c.avatar_url;
@@ -1054,18 +1102,35 @@
                     <span class="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">${cType}</span>
                   </div>
                   <div class="text-[10px] text-slate-400 line-clamp-2 mt-0.5">${c.headline || l.role_in_job || 'Talent Acquisition'}</div>
-                  ${c.email ? `<div class="text-[10px] text-sky-400 font-mono mt-1">✉️ ${c.email}</div>` : `<div class="text-[10px] text-slate-500 mt-1">✉️ Email discovery pending</div>`}
+                  ${c.email ? `<div class="text-[10px] text-sky-400 font-mono mt-1">✉️ ${c.email}</div>` : `<div class="text-[10px] text-amber-400/80 mt-1">✉️ No verified corporate email</div>`}
                 </div>
               </div>
               <div class="flex items-center justify-between pt-1 border-t border-slate-800/80 text-[10px]">
                 ${c.linkedin_url ? `<a href="${c.linkedin_url}" target="_blank" class="text-sky-400 hover:text-sky-300 font-medium inline-flex items-center gap-1">LinkedIn Profile &nearr;</a>` : '<span></span>'}
-                <button onclick="switchTab('outreach')" class="text-purple-400 hover:text-purple-300 font-medium inline-flex items-center gap-1">Draft Cold Mail &rarr;</button>
+                ${c.email ? `<button onclick="switchTab('outreach')" class="text-purple-400 hover:text-purple-300 font-medium inline-flex items-center gap-1">Draft Cold Mail &rarr;</button>` : `<span class="text-slate-500">Email required for cold draft</span>`}
               </div>
             </div>
           `;
         }).join('');
       } else {
-        contactsList.innerHTML = `<div class="col-span-full p-4 text-center text-slate-500 bg-slate-900/60 rounded-lg border border-slate-800 italic">No recruiter cards were published publicly on this job post page.</div>`;
+        if (enrichStatus === 'NOT_EXPOSED') {
+          contactsList.innerHTML = `
+            <div class="col-span-full p-4 text-center text-slate-400 bg-slate-900/60 rounded-lg border border-slate-800">
+              <div class="text-xs font-semibold text-slate-300">🚫 No Public Recruiters Exposed</div>
+              <p class="text-[11px] text-slate-500 mt-1">Neither LinkedIn nor web search exposed public recruiter/HR profiles for this company. Cold outreach will be skipped safely.</p>
+            </div>
+          `;
+        } else {
+          contactsList.innerHTML = `
+            <div class="col-span-full p-4 text-center text-slate-500 bg-slate-900/60 rounded-lg border border-slate-800">
+              <div class="text-xs font-semibold text-slate-400">No recruiter attached yet</div>
+              <p class="text-[11px] text-slate-500 mt-1">Run Recruiter &amp; Email Discovery to scout hiring contacts and verify corporate emails.</p>
+              <button onclick="enrichJobRecruitersNow('${job.id}')" id="btn-scout-${job.id}" class="mt-2.5 px-3 py-1.5 bg-purple-950 hover:bg-purple-900 text-purple-300 border border-purple-800 text-xs font-medium rounded transition">
+                🔍 Scout Recruiters &amp; Emails
+              </button>
+            </div>
+          `;
+        }
       }
 
       // 3. Section: Job Attributes & Database Metadata
@@ -1191,44 +1256,78 @@
       }
     });
 
-    async function enrichJobNow(jobId) {
-      const btn = document.getElementById(`btn-enrich-${jobId}`);
+    async function fetchJobDetailNow(jobId) {
+      const btn = document.getElementById(`btn-fetch-${jobId}`) || document.getElementById(`btn-enrich-${jobId}`);
       if (btn) {
         btn.disabled = true;
-        btn.innerHTML = `<span class="inline-block animate-spin">⏳</span> Fetching...`;
+        btn.innerHTML = `<span class="inline-block animate-spin">⏳</span> Scraping...`;
       }
       try {
-        const res = await fetch(`/api/jobs/${jobId}/enrich`, { method: 'POST' });
+        const res = await fetch(`/api/jobs/${jobId}/fetch-detail`, { method: 'POST' });
         const data = await res.json();
         if (data.status === 'success') {
           await loadAllData();
           openJdModal(jobId);
         } else {
-          alert('Could not fetch description: ' + (data.message || 'Unknown error'));
+          alert('Could not fetch job description: ' + (data.message || 'Unknown error'));
           if (btn) {
             btn.disabled = false;
             btn.innerHTML = `⚠️ Retry`;
           }
         }
       } catch (e) {
-        console.error('Error enriching job:', e);
+        console.error('Error fetching job description:', e);
         if (btn) {
           btn.disabled = false;
           btn.innerHTML = `⚠️ Error`;
         }
       }
     }
+    const enrichJobNow = fetchJobDetailNow; // Backward compatibility alias
 
-    async function enrichBatchJobs() {
+    async function enrichJobRecruitersNow(jobId) {
+      const btn = document.getElementById(`btn-scout-${jobId}`);
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<span class="inline-block animate-spin">⏳</span> Scouting...`;
+      }
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/enrich-recruiters`, { method: 'POST' });
+        const data = await res.json();
+        await loadAllData();
+        if (currentDrawerJob && (currentDrawerJob.id === jobId || currentDrawerJob.source_job_id === jobId)) {
+          openJobDrawer(jobId);
+        }
+        if (data.status === 'DONE') {
+          alert(`Enrichment complete! Found ${data.contacts ? data.contacts.length : 0} recruiter(s) with verified email.`);
+        } else if (data.status === 'PARTIAL') {
+          alert(`Partial enrichment: ${data.reason || 'Recruiter linked, but verified corporate email could not be located.'}`);
+        } else if (data.status === 'NOT_EXPOSED') {
+          alert(`Recruiter discovery: Not exposed. Neither LinkedIn nor web search exposed public recruiter profiles for this company.`);
+        } else {
+          alert(`Enrichment result: ${data.message || data.status || 'Done'}`);
+        }
+      } catch (e) {
+        console.error('Error running recruiter enrichment:', e);
+        alert('Network error while running recruiter enrichment.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `🔍 Scout Recruiters &amp; Emails`;
+        }
+      }
+    }
+
+    async function fetchBatchJobs() {
       const btn = document.getElementById('btn-batch-enrich');
       if (btn) {
         btn.disabled = true;
-        btn.innerHTML = `<span class="inline-block animate-spin">⏳</span> Enriching...`;
+        btn.innerHTML = `<span class="inline-block animate-spin">⏳</span> Scraping JDs...`;
       }
       try {
-        const res = await fetch('/api/jobs/enrich-batch?limit=15', { method: 'POST' });
+        const res = await fetch('/api/jobs/scrape-batch?limit=15', { method: 'POST' });
         const data = await res.json();
-        alert(data.message || 'Background batch enrichment started!');
+        alert(data.message || 'Background batch JD fetch started!');
         let checks = 0;
         const interval = setInterval(async () => {
           await loadAllData();
@@ -1242,13 +1341,14 @@
           }
         }, 8000);
       } catch (e) {
-        console.error('Error starting batch enrich:', e);
+        console.error('Error starting batch JD fetch:', e);
         if (btn) {
           btn.disabled = false;
           btn.innerHTML = `⚡ Auto-Fetch JDs`;
         }
       }
     }
+    const enrichBatchJobs = fetchBatchJobs; // Backward compatibility alias
 
     // Initial load
     loadAllData();
