@@ -39,10 +39,6 @@ class JobFilterService:
         self.yoe_extractor = YOEExtractor(max_yoe=config.max_yoe)
         self.comp_finder = CompensationFinder(min_lpa=config.min_compensation_lpa)
 
-        # Paths to local job repository
-        self.repo_dir = config.base_dir.parent / "job_search_system" / "data_storage"
-        self.jobs_file = self.repo_dir / "job_postings.json"
-
         # Supabase Client
         self.supabase = None
         if config.supabase_url and config.supabase_key:
@@ -51,20 +47,6 @@ class JobFilterService:
                 self.supabase = create_client(config.supabase_url, config.supabase_key)
             except Exception as e:
                 logger.warning("Supabase client init failed in FilterService: %s", e)
-
-    def _load_jobs(self) -> Dict[str, Any]:
-        if self.jobs_file.exists():
-            try:
-                return json.loads(self.jobs_file.read_text(encoding="utf-8"))
-            except Exception:
-                return {}
-        return {}
-
-    def _save_jobs(self, data: Dict[str, Any]) -> None:
-        try:
-            self.jobs_file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-        except Exception as e:
-            logger.error("Failed to save jobs file: %s", e)
 
     def evaluate_job(self, job: Dict[str, Any]) -> FilterDecision:
         """
@@ -173,16 +155,7 @@ class JobFilterService:
             decision.explanation
         )
 
-        # 1. Update local repository
-        jobs = self._load_jobs()
-        if job_key in jobs:
-            jobs[job_key]["status"] = new_status
-            if "metadata" not in jobs[job_key] or not isinstance(jobs[job_key]["metadata"], dict):
-                jobs[job_key]["metadata"] = {}
-            jobs[job_key]["metadata"]["filter_decision"] = decision.to_dict()
-            self._save_jobs(jobs)
-
-        # 2. Update Supabase job_postings with decision tracking fields
+        # 1. Update Supabase job_postings with decision tracking fields
         if self.supabase:
             try:
                 self.supabase.table("job_postings").update({
@@ -196,11 +169,11 @@ class JobFilterService:
                         **(job.get("metadata") or {}),
                         "filter_decision": decision.to_dict()
                     }
-                }).eq("source", job.get("source", "linkedin")).eq("source_job_id", job.get("source_job_id")).execute()
+                }).eq("source", job.get("source", "linkedin")).eq("source_job_id", str(job.get("source_job_id"))).execute()
             except Exception as e:
                 logger.error("Supabase job_postings update error: %s", e)
 
-        # 3. If YES, enqueue into Supabase task_queue via ResilientQueueManager
+        # 2. If YES, enqueue into Supabase task_queue via ResilientQueueManager
         if decision.decision == "YES" and self.supabase:
             apply_url = job.get("raw_apply_url") or job.get("apply_url")
             if apply_url:
@@ -218,57 +191,56 @@ class JobFilterService:
 
     def process_all_pending_jobs(self, limit: int = 50) -> Dict[str, Any]:
         """
-        Processes all jobs in repository with status 'ENRICHED' (or 'INDEXED' fallback).
+        Processes all jobs in Supabase with decision is null and status in ['ENRICHED', 'INDEXED'].
         """
-        jobs = self._load_jobs()
-        pending = [
-            (k, v) for k, v in jobs.items()
-            if v.get("status") in ["ENRICHED", "INDEXED"]
-        ][:limit]
+        stats = {"total": 0, "approved_yes": 0, "rejected_no": 0, "decisions": []}
+        if not self.supabase:
+            logger.warning("Supabase client not initialized in FilterService.")
+            return stats
 
-        logger.info("Processing %d pending jobs in filter agent...", len(pending))
-        stats = {"total": len(pending), "approved_yes": 0, "rejected_no": 0, "decisions": []}
+        try:
+            res = (
+                self.supabase.table("job_postings")
+                .select("*, companies(*)")
+                .is_("decision", "null")
+                .limit(limit)
+                .execute()
+            )
+            sb_jobs = res.data or []
+            logger.info("Processing %d pending jobs in filter agent from Supabase...", len(sb_jobs))
 
-        for k, job in pending:
-            decision = self.filter_and_record_job(k, job)
-            if decision.decision == "YES":
-                stats["approved_yes"] += 1
-            else:
-                stats["rejected_no"] += 1
-            stats["decisions"].append({
-                "job_id": job.get("source_job_id"),
-                "title": job.get("title"),
-                "company": job.get("company_name"),
-                "decision": decision.decision,
-                "reason": decision.reason,
-                "tier": decision.company_tier
-            })
-
-        # Also check Supabase pending if available
-        if self.supabase:
-            try:
-                res = self.supabase.table("job_postings").select("*, companies(*)").is_("decision", "null").limit(limit).execute()
-                sb_jobs = res.data or []
-                for j in sb_jobs:
-                    comp_name = j.get("companies", {}).get("name") if isinstance(j.get("companies"), dict) else j.get("company_name", "")
-                    job_dict = {
-                        "source": j.get("source", "linkedin"),
-                        "source_job_id": j.get("source_job_id") or j.get("id"),
-                        "title": j.get("title", ""),
-                        "company_name": comp_name,
-                        "jrd_text": j.get("jrd_text", ""),
-                        "raw_apply_url": j.get("raw_apply_url") or j.get("apply_url"),
-                        "apply_url": j.get("apply_url"),
-                        "metadata": j.get("metadata") or {}
-                    }
-                    dec = self.filter_and_record_job(j.get("id"), job_dict)
-                    if dec.decision == "YES":
-                        stats["approved_yes"] += 1
-                    else:
-                        stats["rejected_no"] += 1
-                    stats["total"] += 1
-            except Exception as sb_err:
-                logger.debug("Supabase pending fetch note: %s", sb_err)
+            for j in sb_jobs:
+                comp_name = (
+                    j.get("companies", {}).get("name")
+                    if isinstance(j.get("companies"), dict)
+                    else j.get("company_name", "")
+                )
+                job_dict = {
+                    "source": j.get("source", "linkedin"),
+                    "source_job_id": j.get("source_job_id") or str(j.get("id")),
+                    "title": j.get("title", ""),
+                    "company_name": comp_name,
+                    "jrd_text": j.get("jrd_text", ""),
+                    "raw_apply_url": j.get("raw_apply_url") or j.get("apply_url"),
+                    "apply_url": j.get("apply_url"),
+                    "metadata": j.get("metadata") or {}
+                }
+                decision = self.filter_and_record_job(str(j.get("id")), job_dict)
+                if decision.decision == "YES":
+                    stats["approved_yes"] += 1
+                else:
+                    stats["rejected_no"] += 1
+                stats["total"] += 1
+                stats["decisions"].append({
+                    "job_id": job_dict["source_job_id"],
+                    "title": job_dict["title"],
+                    "company": job_dict["company_name"],
+                    "decision": decision.decision,
+                    "reason": decision.reason,
+                    "tier": decision.company_tier
+                })
+        except Exception as e:
+            logger.error("Error in process_all_pending_jobs: %s", e)
 
         logger.info("Filter pass complete: %d Approved, %d Rejected", stats["approved_yes"], stats["rejected_no"])
         return stats
