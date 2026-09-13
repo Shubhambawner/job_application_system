@@ -263,33 +263,128 @@
     }
   }
 
-  // 8. Hiring Team & Contacts (Recruiters, HRs, Job Posters)
+  // 8. Hiring Team & Contacts (Strictly from 'Meet the hiring team' / 'People you can reach out to')
   const contacts = [];
   const processedProfileUrls = new Set();
 
-  const parseRecruiterCard = (containerEl, roleType) => {
-    if (!containerEl) return;
-    const profileLink = containerEl.querySelector('a[href*="/in/"]');
-    if (!profileLink) return;
-    const profileUrl = profileLink.href.split("?")[0];
-    if (processedProfileUrls.has(profileUrl)) return;
-    processedProfileUrls.add(profileUrl);
+  // 1. Identify bounded hiring team containers
+  const hiringContainers = [];
 
-    let personName = null;
-    let headline = null;
+  // A. SDUI Slot / Component (modern LinkedIn layout)
+  const sduiSlots = document.querySelectorAll(
+    '[data-sdui-component*="peopleWhoCanHelp"], [id^="JobDetailsPeopleWhoCanHelpSlot_"], [componentkey^="JobDetailsPeopleWhoCanHelpSlot_"]'
+  );
+  sduiSlots.forEach(el => hiringContainers.push(el));
 
-    const imgEl = containerEl.querySelector('img[src*="profile-displayphoto"], img[src*="shrink"]');
+  // B. Hiring Team Message Button screen context
+  const hiringMsgButtons = document.querySelectorAll('a[href*="screenContext=JOB_DETAILS_HIRING_TEAM"]');
+  hiringMsgButtons.forEach(btn => {
+    let parent = btn.parentElement;
+    for (let i = 0; i < 6; i++) {
+      if (!parent || parent === document.body) break;
+      if (parent.querySelector('a[href*="/in/"]')) {
+        hiringContainers.push(parent);
+        break;
+      }
+      parent = parent.parentElement;
+    }
+  });
+
+  // C. Explicit Headers matching "Meet the hiring team" or "People you can reach out to"
+  const headings = [...document.querySelectorAll('h1, h2, h3, h4, p, span')].filter(el => {
+    const t = normText(el) || '';
+    return /^(Meet the hiring team|People you can reach out to)$/i.test(t);
+  });
+
+  headings.forEach(h => {
+    let parent = h.parentElement;
+    for (let i = 0; i < 6; i++) {
+      if (!parent || parent === document.body) break;
+      // Do not expand beyond the hiring section boundary into adjacent sections
+      const hasOtherSections = [...parent.querySelectorAll('h2, h3')].some(subH => 
+        /About the (job|company)|Unlock hiring insights|Similar jobs|More jobs/i.test(normText(subH) || '')
+      );
+      if (hasOtherSections) break;
+
+      if (parent.querySelector('a[href*="/in/"]')) {
+        hiringContainers.push(parent);
+        break;
+      }
+      parent = parent.parentElement;
+    }
+  });
+
+  // D. Classic desktop selectors
+  const classicEls = document.querySelectorAll('.jobs-poster, [data-view-name*="job-poster"], [data-view-name*="hiring-team"]');
+  classicEls.forEach(el => hiringContainers.push(el));
+
+  // Parse contact from an <a> profile link strictly within a verified hiring team container
+  const parseHiringContact = (profileLink, containerEl) => {
+    const rawHref = profileLink.getAttribute('href') || profileLink.href || '';
+    if (!rawHref.includes('/in/')) return;
+    const cleanUrl = rawHref.split('?')[0].replace(/\/$/, "");
+    if (!cleanUrl || processedProfileUrls.has(cleanUrl)) return;
+    processedProfileUrls.add(cleanUrl);
+
+    // 1. Avatar
+    const imgEl = profileLink.querySelector('img') || containerEl.querySelector('img[src*="profile-displayphoto"], img[src*="shrink"]');
     const avatarUrl = imgEl?.src || null;
 
-    const textPieces = [...containerEl.querySelectorAll('p, span')]
-      .map(normText)
-      .filter(t => t && !t.includes("Connect") && !t.includes("Message") && !t.startsWith("•"));
+    // 2. Extract paragraph/text lines inside the profile link
+    // Clone link to safely strip SVGs, buttons, badges without mutating DOM
+    const clone = profileLink.cloneNode(true);
+    clone.querySelectorAll('svg, button, [role="img"], [aria-label*="Verified"], [aria-label*="verified"]').forEach(el => el.remove());
 
-    if (textPieces.length > 0) {
-      personName = textPieces[0].replace(/•.*/, "").trim();
-      headline = textPieces.slice(1).join(" | ");
+    let candidateNodes = [...clone.querySelectorAll('p')].map(normText).filter(Boolean);
+    if (candidateNodes.length === 0) {
+      // Fallback to leaf child elements if p tags are not used
+      candidateNodes = [...clone.querySelectorAll('span, h3, h4, div')]
+        .filter(el => el.children.length === 0)
+        .map(normText)
+        .filter(Boolean);
     }
 
+    let name = null;
+    let headline = null;
+    let roleInJob = "job_poster";
+
+    const degreeRegex = /^[•·\s]*(?:1st|2nd|3rd|out of network)\b/i;
+
+    const cleanedLines = [];
+    for (let line of candidateNodes) {
+      line = line.replace(/^[•·\s]+/, '').trim();
+      if (!line) continue;
+      if (degreeRegex.test(line)) continue;
+      if (['message', 'connect', 'follow', 'save'].includes(line.toLowerCase())) continue;
+
+      if (/job poster/i.test(line)) {
+        roleInJob = "job_poster";
+        continue;
+      }
+      if (/hiring team/i.test(line)) {
+        roleInJob = "hiring_team";
+        continue;
+      }
+
+      if (!cleanedLines.includes(line)) {
+        cleanedLines.push(line);
+      }
+    }
+
+    if (cleanedLines.length > 0) {
+      name = cleanedLines[0].replace(/•.*/, '').trim();
+    }
+    if (cleanedLines.length > 1) {
+      headline = cleanedLines.slice(1).join(' | ');
+    }
+
+    // Check surrounding container text if role was placed outside the <a> tag
+    const fullContainerText = normText(containerEl) || '';
+    if (/job poster/i.test(fullContainerText)) {
+      roleInJob = "job_poster";
+    }
+
+    // Agency detection heuristic
     const agencyKeywords = [
       /\bstaffing\b/i, /\brecruitment agency\b/i, /\bsearch partners\b/i,
       /\btalent solutions\b/i, /\bconsulting\b/i, /\bheadhunter\b/i,
@@ -299,51 +394,24 @@
     const isAgency = agencyKeywords.some(kw => kw.test(headline || ""));
 
     contacts.push({
-      name: personName,
-      profileUrl: profileUrl,
-      headline: headline,
+      name: name || "Unknown Recruiter",
+      profileUrl: cleanUrl,
+      headline: headline || null,
       avatarUrl: avatarUrl,
-      roleInJob: roleType,
+      roleInJob: roleInJob,
       isAgencyHeuristic: isAgency,
       agencyNameGuess: isAgency ? (headline?.match(/(?:at|@)\s*([A-Za-z0-9\s]+)/i)?.[1] || null) : null
     });
   };
 
-  const hiringHeaders = [...document.querySelectorAll('p, h2, h3')].filter(el => /Meet the hiring team/i.test(normText(el)));
-  hiringHeaders.forEach(h => {
-    let parent = h.parentElement;
-    for (let i = 0; i < 4; i++) {
-      if (!parent) break;
-      const links = parent.querySelectorAll('a[href*="/in/"]');
-      if (links.length > 0) {
-        links.forEach(l => parseRecruiterCard(l.closest('div'), 'job_poster'));
-        break;
-      }
-      parent = parent.parentElement;
-    }
-  });
-
-  const reachOutHeaders = [...document.querySelectorAll('p, h2, h3')].filter(el => /People you can reach out to/i.test(normText(el)));
-  reachOutHeaders.forEach(h => {
-    let parent = h.parentElement;
-    for (let i = 0; i < 4; i++) {
-      if (!parent) break;
-      const links = parent.querySelectorAll('a[href*="/in/"]');
-      if (links.length > 0) {
-        links.forEach(l => parseRecruiterCard(l.closest('div'), 'people_to_reach_out'));
-        break;
-      }
-      parent = parent.parentElement;
-    }
-  });
-
-  if (contacts.length === 0) {
-    const allProfileLinks = document.querySelectorAll('a[href*="/in/"]');
-    allProfileLinks.forEach(link => {
-      const card = link.closest('div') || link;
-      parseRecruiterCard(card, 'inferred_contact');
-    });
+  // Search profile links ONLY inside verified hiring containers
+  for (const container of hiringContainers) {
+    const links = container.querySelectorAll('a[href*="/in/"]');
+    links.forEach(l => parseHiringContact(l, container));
   }
+
+  // NOTE: If contacts is empty, we strictly do NOT perform any document-wide fallback.
+  // It remains [] so that jobs without a hiring team stay null/unlinked.
 
   // 9. Similar Jobs Recommendations
   const similarJobs = [];

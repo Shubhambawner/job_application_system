@@ -210,6 +210,10 @@ class LinkedInJobSource(BaseJobSource):
                 agency: Optional[HiringAgencyData] = None
 
                 for c in data.get("contacts", []):
+                    profile_url = c.get("profileUrl")
+                    if not profile_url or "/in/" not in profile_url:
+                        continue
+
                     is_agency = c.get("isAgencyHeuristic", False)
                     c_type = "agency_recruiter" if is_agency else "in_house_hr"
 
@@ -217,8 +221,8 @@ class LinkedInJobSource(BaseJobSource):
                         agency = HiringAgencyData(name=c["agencyNameGuess"])
 
                     contacts.append(ContactData(
-                        name=c.get("name") or "Unknown Recruiter",
-                        linkedin_url=c.get("profileUrl"),
+                        name=c.get("name") or "Recruiter",
+                        linkedin_url=profile_url,
                         headline=c.get("headline"),
                         avatar_url=c.get("avatarUrl"),
                         contact_type=c_type,
