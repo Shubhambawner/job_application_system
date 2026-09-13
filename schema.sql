@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS public.job_postings (
     applicant_count TEXT,
     jrd_text TEXT,
     jrd_html TEXT,
+    last_scrape_error TEXT, -- set when a (re-)scrape attempt fails; cleared on the next successful scrape
+    last_scrape_error_at TIMESTAMPTZ,
     status TEXT DEFAULT 'INDEXED', -- 'INDEXED', 'SCRAPED', 'READY_FOR_APPLICATION', 'APPLIED', 'REJECTED'
     metadata JSONB DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ DEFAULT NOW(),

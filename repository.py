@@ -191,7 +191,9 @@ class JobRepository:
                 "jrd_text": detail.jrd_text,
                 "jrd_html": detail.jrd_html,
                 "status": "SCRAPED",
-                "metadata": detail.metadata or {}
+                "metadata": detail.metadata or {},
+                "last_scrape_error": None,
+                "last_scrape_error_at": None
             }
             j_res = (
                 self.supabase.table("job_postings")
@@ -254,6 +256,24 @@ class JobRepository:
             logger.info("Successfully scraped and saved job %s (%s at %s) to Supabase", detail.job_id, detail.title, detail.company.name)
         except Exception as e:
             logger.error("Supabase detail sync error for job %s: %s", detail.job_id, e)
+
+    def mark_scrape_error(self, source: str, source_job_id: str, message: str) -> None:
+        """
+        Records a failed scrape attempt directly on the job_postings row, so a
+        failed re-scrape is visible in the dashboard instead of only living in
+        the HTTP response. Does not touch jrd_text/status -- a failed scrape
+        must never overwrite previously-scraped content.
+        """
+        if not self.supabase:
+            return
+        try:
+            from datetime import datetime, timezone
+            self.supabase.table("job_postings").update({
+                "last_scrape_error": message[:2000],
+                "last_scrape_error_at": datetime.now(timezone.utc).isoformat()
+            }).eq("source", source).eq("source_job_id", str(source_job_id)).execute()
+        except Exception as e:
+            logger.error("Failed to record scrape error for job %s/%s: %s", source, source_job_id, e)
 
     def get_source_state(self, source_name: str) -> Dict[str, Any]:
         """Returns scraper state checkpoint from Supabase."""
