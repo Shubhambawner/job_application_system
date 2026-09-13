@@ -175,7 +175,7 @@ class JobFilterService:
 
         # 2. If YES, enqueue into Supabase task_queue via ResilientQueueManager
         if decision.decision == "YES" and self.supabase:
-            apply_url = job.get("raw_apply_url") or job.get("apply_url")
+            apply_url = job.get("apply_url")
             if apply_url:
                 try:
                     queue_mgr = ResilientQueueManager()
@@ -221,7 +221,6 @@ class JobFilterService:
                     "title": j.get("title", ""),
                     "company_name": comp_name,
                     "jrd_text": j.get("jrd_text", ""),
-                    "raw_apply_url": j.get("raw_apply_url") or j.get("apply_url"),
                     "apply_url": j.get("apply_url"),
                     "metadata": j.get("metadata") or {}
                 }

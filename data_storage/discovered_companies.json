@@ -142,5 +142,17 @@
     "approved": true,
     "band": "Undisclosed / Estimated competitive",
     "reason": "Salary undisclosed online; passed under startup / tech optimistic rule"
+  },
+  "autodesk": {
+    "company": "Autodesk",
+    "approved": true,
+    "band": "~48.4 LPA",
+    "reason": "Estimated compensation (~48.4 LPA) meets minimum threshold (20.0 LPA)"
+  },
+  "xhawk": {
+    "company": "xhawk",
+    "approved": true,
+    "band": "~48.9 LPA",
+    "reason": "Estimated compensation (~48.9 LPA) meets minimum threshold (20.0 LPA)"
   }
 }
