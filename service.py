@@ -38,7 +38,7 @@ class ColdMailerService:
                 logger.warning("Supabase client init failed in ColdMailerService: %s", e)
 
         self.draft_generator = MailDraftGenerator(
-            endpoint_url=config.appscript_url,
+            deployment_id_or_url=config.appscript_url,
             auth_token=config.appscript_token
         )
         self.composer = DraftComposer(enable_llm_customization=enable_llm_customization)
@@ -58,6 +58,19 @@ class ColdMailerService:
         jrd_text = job.get("jrd_text", "")
         company_info = job.get("companies") or {}
         company_name = company_info.get("name") or "Company"
+
+        # Idempotency check: prevent duplicate draft generation if retry occurs
+        if job.get("cold_mail_drafted"):
+            existing = self.supabase.table("cold_email_drafts").select("*").eq("job_posting_id", job_id).limit(1).execute()
+            if existing.data:
+                logger.info("Job %s already has cold_mail_drafted=True; skipping duplicate draft", job_id)
+                return {"status": "already_drafted", "draft_id": existing.data[0].get("id")}
+
+        existing = self.supabase.table("cold_email_drafts").select("*").eq("job_posting_id", job_id).limit(1).execute()
+        if existing.data:
+            self.supabase.table("job_postings").update({"cold_mail_drafted": True}).eq("id", job_id).execute()
+            logger.info("Found existing draft for job %s; updated status and skipping duplicate draft", job_id)
+            return {"status": "already_drafted", "draft_id": existing.data[0].get("id")}
 
         # 2. Fetch linked contacts with email
         links_res = self.supabase.table("job_recruiter_links").select("*, contacts(*)").eq("job_posting_id", job_id).execute()
