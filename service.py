@@ -59,6 +59,21 @@ class ColdMailerService:
         company_info = job.get("companies") or {}
         company_name = company_info.get("name") or "Company"
 
+        # Guard: Blocked Company / Current Employer Policy
+        try:
+            from shared.blocked_companies import evaluate_company_policy
+            is_blocked, cat, reason = evaluate_company_policy(company_name)
+            if is_blocked and cat in ("CURRENT_EMPLOYER", "BLACKLIST"):
+                logger.warning("Cold mail draft skipped for job %s: company '%s' is %s", job_id, company_name, cat)
+                return {
+                    "status": "blocked",
+                    "reason": reason,
+                    "retryable": False,
+                    "message": f"Cold outreach skipped: '{company_name}' is {cat} ({reason})"
+                }
+        except Exception as _e:
+            logger.debug("Cold mail blocked company check skipped: %s", _e)
+
         # Idempotency check: prevent duplicate draft generation if retry occurs.
         # Only a successful prior draft counts -- a FAILED row must not be
         # mistaken for an actual existing draft.
