@@ -56,6 +56,33 @@ class JobFilterService:
         company_name = job.get("company_name", "")
         jrd_text = job.get("jrd_text", "")
 
+        # 0. System-Wide Blocked Companies Policy (Current Employer & User Blacklist)
+        try:
+            from shared.blocked_companies import evaluate_company_policy
+            is_blocked, policy_cat, block_reason = evaluate_company_policy(company_name)
+            if is_blocked and policy_cat == "CURRENT_EMPLOYER":
+                return FilterDecision(
+                    decision="NO",
+                    reason="CURRENT_EMPLOYER",
+                    explanation=block_reason,
+                    matched_company=company_name,
+                    company_tier="Current Employer (Excluded)",
+                    confidence=1.0,
+                    details={"blocked_policy": "CURRENT_EMPLOYER"}
+                )
+            if is_blocked and policy_cat == "BLACKLIST":
+                return FilterDecision(
+                    decision="NO",
+                    reason="USER_BLACKLIST",
+                    explanation=block_reason,
+                    matched_company=company_name,
+                    company_tier="User Blacklisted",
+                    confidence=1.0,
+                    details={"blocked_policy": "BLACKLIST"}
+                )
+        except Exception as e:
+            logger.debug("Blocked companies check skipped: %s", e)
+
         # 1. Seniority & YOE Rule
         yoe_ok, extracted_yoe, yoe_reason = self.yoe_extractor.evaluate_job_experience(title, jrd_text)
         if not yoe_ok:
