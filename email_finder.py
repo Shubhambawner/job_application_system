@@ -4,6 +4,11 @@ Implements cascading fallback solutions to resolve recruiter/HR contact emails:
 1. Mailmeteor (LinkedIn URL -> Email)
 2. AnyMailFinder (LinkedIn -> Email or Name + Company -> Email)
 3. GetProspect pattern & domain heuristic fallback
+
+todo: 
+adding fallbacks to additional sites:
+    https://www.kipplo.com/b2b-data-tools/find-email-from-linkedin/
+
 """
 
 import re

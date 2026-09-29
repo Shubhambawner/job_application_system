@@ -12,7 +12,8 @@ class EnrichmentConfig:
     supabase_key: str = os.environ.get("SUPABASE_KEY", "YOUR_SUPABASE_PUBLISHABLE_KEY")
     
     # Browser / Scraper configs
-    search_cdp_port: int = int(os.environ.get("SEARCH_CDP_PORT", "9223"))
+    scout_cdp_port: int = int(os.environ.get("SCOUT_CDP_PORT", os.environ.get("SEARCH_CDP_PORT", "9224")))
+    search_cdp_port: int = scout_cdp_port  # Backward compatibility
     timeout_seconds: int = 15
 
 config = EnrichmentConfig()

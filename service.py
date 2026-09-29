@@ -46,14 +46,33 @@ class JobEnrichmentService:
         company_name = company_info.get("name") or "Unknown"
         company_domain = company_info.get("domain") or ""
 
-        # Idempotency check: only block if the PREVIOUS attempt actually found something
-        # (DONE or PARTIAL). Failed/errored attempts must be re-triable.
+        # Guard: Blocked Company / Current Employer Policy
+        try:
+            from shared.blocked_companies import evaluate_company_policy
+            is_blocked, cat, reason = evaluate_company_policy(company_name)
+            if is_blocked and cat in ("CURRENT_EMPLOYER", "BLACKLIST"):
+                logger.warning("Enrichment skipped for job %s: company '%s' is %s", job_id, company_name, cat)
+                return {
+                    "status": "blocked",
+                    "enrichment_state": "BLOCKED",
+                    "reason": reason,
+                    "job_id": job_id,
+                    "company_name": company_name,
+                    "contacts_count": 0,
+                    "emails_found": 0
+                }
+        except Exception as _e:
+            logger.debug("Enrichment blocked company check skipped: %s", _e)
+
+        # Idempotency check: only block if the PREVIOUS attempt found contacts + emails (DONE).
+        # PARTIAL (contacts but no email), UNKNOWN_COMPANY, NOT_EXPOSED — all re-runnable from dashboard.
+        # SCOUT_ERROR is never set as enrichment_attempted=True, so always re-triable.
         job_meta = job.get("metadata") or {}
         enr_info = job_meta.get("enrichment") or {}
         prior_state = enr_info.get("status") or ("DONE" if job.get("is_enriched") else None)
-        TERMINAL_STATES = {"DONE", "PARTIAL", "UNKNOWN_COMPANY"}  # real outcomes — skip re-work
+        TERMINAL_STATES = {"DONE"}  # Only truly successful enrichment blocks a re-run
         if prior_state in TERMINAL_STATES:
-            logger.info("Job %s already enriched (state: %s); skipping duplicate scout", job_id, prior_state)
+            logger.info("Job %s already fully enriched (state: %s); skipping duplicate scout", job_id, prior_state)
             return {
                 "status": "success",
                 "enrichment_state": prior_state,
@@ -63,7 +82,7 @@ class JobEnrichmentService:
                 "emails_found": enr_info.get("emails_found", 0),
                 "reason": enr_info.get("reason", "Already enriched")
             }
-        # States that allow re-triggering: FAILED, SCOUT_ERROR, NOT_EXPOSED, or no prior attempt
+        # States that allow re-triggering: FAILED, SCOUT_ERROR, NOT_EXPOSED, PARTIAL, UNKNOWN_COMPANY, or no prior attempt
 
         # 1. Fetch existing contacts linked to this job
         links_res = self.supabase.table("job_recruiter_links").select("*, contacts(*)").eq("job_posting_id", job_id).execute()
@@ -105,13 +124,18 @@ class JobEnrichmentService:
         # If scout itself errored (CDP down, browser crash, etc.) — write SCOUT_ERROR and
         # do NOT set enrichment_attempted=True so the next trigger retries from scratch.
         if scout_error:
-            job_meta["enrichment"] = {
+            run_entry = {
                 "status": "SCOUT_ERROR",
                 "contacts_count": 0,
                 "emails_found": 0,
                 "reason": scout_error,
                 "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             }
+            job_meta["enrichment"] = run_entry
+            # Preserve full run history for the right-panel multi-run tabs
+            history = job_meta.get("enrichment_history") or []
+            history.append({**run_entry, "run_number": len(history) + 1})
+            job_meta["enrichment_history"] = history
             # Intentionally NOT setting job_meta["enrichment_attempted"] = True
             self.supabase.table("job_postings").update({
                 "is_enriched": False,
@@ -171,13 +195,18 @@ class JobEnrichmentService:
         # 5. Record metadata & update is_enriched flag.
         # enrichment_attempted=True marks terminal states (DONE/PARTIAL/NOT_EXPOSED/UNKNOWN_COMPANY)
         # so they are not re-queued by the daemon. SCOUT_ERROR is handled above and never reaches here.
-        job_meta["enrichment"] = {
+        run_entry = {
             "status": enrichment_state,
             "contacts_count": len(contacts_to_enrich),
             "emails_found": emails_found,
             "reason": reason,
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         }
+        job_meta["enrichment"] = run_entry
+        # Preserve full run history for right-panel multi-run tabs
+        history = job_meta.get("enrichment_history") or []
+        history.append({**run_entry, "run_number": len(history) + 1})
+        job_meta["enrichment_history"] = history
         job_meta["enrichment_attempted"] = True  # Only set for true terminal outcomes
 
         self.supabase.table("job_postings").update({

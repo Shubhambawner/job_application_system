@@ -7,14 +7,15 @@ session used by the job search system, avoiding bot-detection and DDG HTML limit
 
 import asyncio
 import logging
+import os
 import re
 import urllib.parse
 from typing import List, Dict, Any
 
 logger = logging.getLogger("RecruiterScout")
 
-# CDP endpoint for the persistent search browser (same as job_search_system)
-_CDP_PORT = 9223
+# CDP endpoint for dedicated Recruiter Scout browser (Port 9224)
+_CDP_PORT = int(os.environ.get("SCOUT_CDP_PORT", "9224"))
 _CDP_ENDPOINT = f"http://127.0.0.1:{_CDP_PORT}"
 
 # Google search query template — site: restricts to LinkedIn profiles
@@ -90,6 +91,18 @@ async def _search_via_cdp(company_name: str, max_results: int) -> List[Dict[str,
                 ("inc", "llc", "ltd", "pvt", "technologies", "solutions", "software", "india", "gmbh", "corp")
             ]
 
+            # HR/recruiting title keywords — the profile must contain at least one of these
+            # to be considered a valid recruiter contact, preventing off-target profiles
+            # (engineers, PMs, etc.) from being added even if the company name matches.
+            HR_TITLE_KEYWORDS = [
+                "recruiter", "recruiting", "talent acquisition", "talent partner",
+                "talent lead", "head of talent", "hr manager", "hr business partner",
+                "human resources", "people partner", "people operations",
+                "staffing", "sourcer", "sourcing", "hiring manager",
+                "university recruiter", "campus recruiter", "technical recruiter",
+                "hr generalist", "hr director", "chief people",
+            ]
+
             for item in results:
                 raw_url: str = item.get("url", "")
                 title_text: str = item.get("text", "")
@@ -100,11 +113,22 @@ async def _search_via_cdp(company_name: str, max_results: int) -> List[Dict[str,
                     continue
                 clean_url = match.group(1).rstrip("/")
 
-                # Relevance check: company words must appear in title
-                if comp_words and not any(w in title_text.lower() for w in comp_words):
+                title_lower = title_text.lower()
+
+                # Gate 1: Company name check — at least one significant company word must appear
+                if comp_words and not any(w in title_lower for w in comp_words):
                     logger.debug(
                         "Skipping scout link %s: company '%s' not in title '%s'",
                         clean_url, company_name, title_text
+                    )
+                    continue
+
+                # Gate 2: HR/recruiting relevance check — profile must look like an HR/recruiting contact
+                has_hr_keyword = any(kw in title_lower for kw in HR_TITLE_KEYWORDS)
+                if title_text and not has_hr_keyword:
+                    logger.debug(
+                        "Skipping scout link %s: title '%s' lacks HR/recruiting keywords",
+                        clean_url, title_text
                     )
                     continue
 
@@ -156,14 +180,39 @@ class RecruiterScout:
             return []
 
         if not _is_cdp_available(_CDP_PORT):
+            logger.info("Scout CDP port %d not running; auto-launching scout browser...", _CDP_PORT)
+            try:
+                import time
+                from job_application_agent.launch_browser import launch_browser
+                launch_browser(role="scout", port=_CDP_PORT, headless=True)
+                for _ in range(25):
+                    if _is_cdp_available(_CDP_PORT):
+                        logger.info("Scout browser successfully connected on port %d.", _CDP_PORT)
+                        break
+                    time.sleep(0.4)
+            except Exception as e:
+                logger.warning("Auto-launch for scout browser failed: %s", e)
+
+        if not _is_cdp_available(_CDP_PORT):
             raise RuntimeError(
-                f"Search browser CDP port {_CDP_PORT} is not available. "
-                "Ensure the search browser is running before enrichment."
+                f"Scout browser CDP port {_CDP_PORT} is not available. "
+                "Ensure the scout browser is running before enrichment."
             )
 
         logger.info("Scouting recruiters for '%s' via CDP browser search...", company_name)
         try:
-            contacts = asyncio.run(_search_via_cdp(company_name, max_results))
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                loop = None
+
+            if loop and loop.is_running():
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                    contacts = pool.submit(asyncio.run, _search_via_cdp(company_name, max_results)).result()
+            else:
+                contacts = asyncio.run(_search_via_cdp(company_name, max_results))
+
             logger.info(
                 "Scout found %d recruiter(s) for '%s'", len(contacts), company_name
             )
