@@ -1,0 +1,19 @@
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+
+# Runtime logs & task artifacts
+*.log
+artifacts/
+.gemini/
+.system_generated/
+scratch/
+.playwright-mcp/
