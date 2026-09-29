@@ -58,28 +58,42 @@ class LinkedInJobSource(BaseJobSource):
         return self.detail_script_path.read_text(encoding="utf-8")
 
     def _cleanup_stale_tabs(self, keep_minimum: int = 1) -> None:
-        """Closes extra orphan tabs on the search CDP port to ensure clean, fast attachment."""
+        """Closes extra orphan about:blank tabs on the search CDP port to ensure clean, fast attachment."""
         try:
             list_url = f"http://127.0.0.1:{self.cdp_port}/json/list"
             req = urllib.request.Request(list_url)
             with urllib.request.urlopen(req, timeout=3) as resp:
                 targets = json.loads(resp.read().decode())
                 pages = [t for t in targets if t.get("type") == "page"]
-            if len(pages) > keep_minimum:
-                for p in pages[keep_minimum:]:
-                    tid = p.get("id")
-                    if tid:
-                        try:
-                            close_req = urllib.request.Request(f"http://127.0.0.1:{self.cdp_port}/json/close/{tid}", method="PUT")
-                            with urllib.request.urlopen(close_req, timeout=2) as _:
-                                pass
-                        except Exception:
+            blank_pages = [p for p in pages if p.get("url") in ("about:blank", "chrome://newtab/", "")]
+            for p in blank_pages:
+                tid = p.get("id")
+                if tid and len(pages) > keep_minimum:
+                    try:
+                        close_req = urllib.request.Request(f"http://127.0.0.1:{self.cdp_port}/json/close/{tid}", method="PUT")
+                        with urllib.request.urlopen(close_req, timeout=2) as _:
                             pass
+                        pages = [pg for pg in pages if pg.get("id") != tid]
+                    except Exception:
+                        pass
         except Exception as e:
             logger.debug("Tab cleanup check skipped: %s", e)
 
     async def _get_cdp_context(self, playwright_instance) -> BrowserContext:
-        """Connects to the persistent Chrome CDP instance."""
+        """Connects to the persistent Chrome CDP instance, auto-launching if needed."""
+        try:
+            from job_application_agent.launch_browser import is_port_open, launch_browser
+            if not is_port_open(self.cdp_port):
+                logger.info("Search CDP port %d not running; auto-launching search browser...", self.cdp_port)
+                launch_browser(role="search", port=self.cdp_port, headless=False)
+                for _ in range(25):
+                    if is_port_open(self.cdp_port):
+                        logger.info("Search browser successfully connected on port %d.", self.cdp_port)
+                        break
+                    await asyncio.sleep(0.4)
+        except Exception as e:
+            logger.warning("Auto-launch check for search browser failed: %s", e)
+
         self._cleanup_stale_tabs(keep_minimum=1)
         endpoint_url = f"http://127.0.0.1:{self.cdp_port}"
         browser = await playwright_instance.chromium.connect_over_cdp(endpoint_url, timeout=30000)

@@ -108,6 +108,17 @@ class JobRepository:
             )
             status = existing_res.data[0].get("status") if existing_res.data else "INDEXED"
 
+            # Check blocked company policy
+            try:
+                from shared.blocked_companies import evaluate_company_policy
+                is_blocked, policy_cat, block_reason = evaluate_company_policy(summary.company_name)
+                if is_blocked and policy_cat == "CURRENT_EMPLOYER":
+                    status = "EXCLUDED_CURRENT_EMPLOYER"
+                elif is_blocked and policy_cat == "BLACKLIST":
+                    status = "EXCLUDED_BLACKLIST"
+            except Exception:
+                pass
+
             payload = {
                 "source": source,
                 "source_job_id": str(summary.job_id),
@@ -124,6 +135,53 @@ class JobRepository:
             self.supabase.table("job_postings").upsert(payload, on_conflict="source,source_job_id").execute()
         except Exception as e:
             logger.error("Supabase summary sync error for job %s: %s", summary.job_id, e)
+
+    def _append_scrape_run(self, source: str, source_job_id: str, run_entry: dict) -> None:
+        """Appends a scrape run entry (success or error) to metadata.scrape_history on the job_postings row."""
+        if not self.supabase:
+            return
+        try:
+            from datetime import datetime, timezone
+            sid = str(source_job_id)
+            res = None
+            cols = "id, metadata, jrd_text, created_at, source, title, company_name, location, status"
+            if "-" in sid and len(sid) > 20:
+                res = self.supabase.table("job_postings").select(cols).eq("id", sid).limit(1).execute()
+            if not res or not res.data:
+                res = self.supabase.table("job_postings").select(cols).eq("source_job_id", sid).limit(1).execute()
+            if not res or not res.data:
+                res = self.supabase.table("job_postings").select(cols).eq("source", source).eq("source_job_id", sid).limit(1).execute()
+            if not res or not res.data:
+                logger.warning("Could not find job to append scrape run: %s/%s", source, source_job_id)
+                return
+
+            row = res.data[0]
+            target_id = row.get("id")
+            meta = row.get("metadata") or {}
+            history = meta.get("scrape_history") or []
+
+            # If history is empty but this job was already scraped before, seed the initial scrape as Run 1
+            existing_jrd = (row.get("jrd_text") or "").strip()
+            if not history and (len(existing_jrd) > 50 or row.get("status") == "SCRAPED"):
+                history.append({
+                    "run_number": 1,
+                    "timestamp": row.get("created_at") or datetime.now(timezone.utc).isoformat(),
+                    "status": "SCRAPED",
+                    "char_count": len(existing_jrd),
+                    "word_count": len(existing_jrd.split()),
+                    "source": row.get("source", source),
+                    "title": row.get("title"),
+                    "company": row.get("company_name"),
+                    "location": row.get("location"),
+                })
+
+            run_entry["run_number"] = len(history) + 1
+            run_entry.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
+            history.append(run_entry)
+            meta["scrape_history"] = history
+            self.supabase.table("job_postings").update({"metadata": meta}).eq("id", target_id).execute()
+        except Exception as e:
+            logger.error("Failed to append scrape run for job %s/%s: %s", source, source_job_id, e)
 
     def save_job_detail(self, detail: ScrapedJobDetail) -> None:
         """Upserts Stage 2 full detail scraped jobs with JD text, companies, agencies, and contacts to Supabase."""
@@ -174,6 +232,52 @@ class JobRepository:
                     agency_id = a_res.data[0].get("id")
 
             # 3. Job Posting
+            # Read existing metadata first so scrape_history / enrichment_history survive re-scrapes.
+            # Without this, every upsert would overwrite metadata with detail.metadata (LinkedIn raw),
+            # blowing away all accumulated run history.
+            existing_meta = {}
+            existing_jrd = ""
+            existing_created_at = None
+            try:
+                ex_res = (
+                    self.supabase.table("job_postings")
+                    .select("metadata, jrd_text, created_at")
+                    .eq("source", detail.source)
+                    .eq("source_job_id", str(detail.job_id))
+                    .limit(1)
+                    .execute()
+                )
+                if ex_res.data:
+                    existing_meta = ex_res.data[0].get("metadata") or {}
+                    existing_jrd = (ex_res.data[0].get("jrd_text") or "").strip()
+                    existing_created_at = ex_res.data[0].get("created_at")
+            except Exception:
+                pass  # If read fails, just proceed with blank
+
+            # If existing job had JRD text but no scrape_history, preserve existing JRD as Run 1
+            history = existing_meta.get("scrape_history") or []
+            if not history and len(existing_jrd) > 50:
+                from datetime import datetime, timezone
+                history.append({
+                    "run_number": 1,
+                    "timestamp": existing_created_at or datetime.now(timezone.utc).isoformat(),
+                    "status": "SCRAPED",
+                    "char_count": len(existing_jrd),
+                    "word_count": len(existing_jrd.split()),
+                    "source": detail.source,
+                    "title": detail.title,
+                    "company": detail.company.name if detail.company else None,
+                    "location": detail.location,
+                })
+                existing_meta["scrape_history"] = history
+
+            # Merge: existing history fields take precedence over new detail.metadata (LinkedIn raw)
+            merged_meta = {**(detail.metadata or {}), **{
+                k: v for k, v in existing_meta.items()
+                if k in ("scrape_history", "enrichment_history", "enrichment", "enrichment_attempted",
+                         "filter_history", "filter_error")
+            }}
+
             job_payload = {
                 "source": detail.source,
                 "source_job_id": str(detail.job_id),
@@ -191,7 +295,7 @@ class JobRepository:
                 "jrd_text": detail.jrd_text,
                 "jrd_html": detail.jrd_html,
                 "status": "SCRAPED",
-                "metadata": detail.metadata or {},
+                "metadata": merged_meta,
                 "last_scrape_error": None,
                 "last_scrape_error_at": None
             }
@@ -243,17 +347,34 @@ class JobRepository:
             # 5. Emit event to Redis stream for downstream event-driven pipeline
             if job_db_id:
                 try:
-                    from shared.redis_event_bus import event_bus, EVENT_JOB_SCRAPED
-                    event_bus.publish(EVENT_JOB_SCRAPED, {
-                        "job_id": job_db_id,
-                        "source_job_id": str(detail.job_id),
-                        "title": detail.title,
-                        "company": detail.company.name
-                    })
+                    from shared.blocked_companies import is_hard_blocked_company
+                    c_name = detail.company.name if detail.company else ""
+                    if is_hard_blocked_company(c_name):
+                        logger.info("Job %s belongs to blocked company '%s'; skipping Redis event publish.", job_db_id, c_name)
+                    else:
+                        from shared.redis_event_bus import event_bus, EVENT_JOB_SCRAPED
+                        event_bus.publish(EVENT_JOB_SCRAPED, {
+                            "job_id": job_db_id,
+                            "source_job_id": str(detail.job_id),
+                            "title": detail.title,
+                            "company": c_name
+                        })
                 except Exception as ex:
                     logger.debug("Redis event publish skipped/failed: %s", ex)
 
             logger.info("Successfully scraped and saved job %s (%s at %s) to Supabase", detail.job_id, detail.title, detail.company.name)
+            # Record this successful scrape run in scrape_history for right-panel multi-run telemetry
+            self._append_scrape_run(detail.source, str(detail.job_id), {
+                "status": "SCRAPED",
+                "char_count": len(detail.jrd_text or ""),
+                "word_count": len((detail.jrd_text or "").split()),
+                "source": detail.source,
+                "title": detail.title,
+                "company": detail.company.name if detail.company else None,
+                "location": detail.location,
+                "employment_type": detail.employment_type,
+                "contacts_count": len(detail.contacts)
+            })
         except Exception as e:
             logger.error("Supabase detail sync error for job %s: %s", detail.job_id, e)
 
@@ -268,12 +389,24 @@ class JobRepository:
             return
         try:
             from datetime import datetime, timezone
-            self.supabase.table("job_postings").update({
-                "last_scrape_error": message[:2000],
-                "last_scrape_error_at": datetime.now(timezone.utc).isoformat()
-            }).eq("source", source).eq("source_job_id", str(source_job_id)).execute()
+            sid = str(source_job_id)
+            if "-" in sid and len(sid) > 20:
+                self.supabase.table("job_postings").update({
+                    "last_scrape_error": message[:2000],
+                    "last_scrape_error_at": datetime.now(timezone.utc).isoformat()
+                }).eq("id", sid).execute()
+            else:
+                self.supabase.table("job_postings").update({
+                    "last_scrape_error": message[:2000],
+                    "last_scrape_error_at": datetime.now(timezone.utc).isoformat()
+                }).eq("source_job_id", sid).execute()
         except Exception as e:
             logger.error("Failed to record scrape error for job %s/%s: %s", source, source_job_id, e)
+        # Also append to scrape_history so the right-panel shows this failed run
+        self._append_scrape_run(source, source_job_id, {
+            "status": "FAILED",
+            "error_message": message[:2000],
+        })
 
     def get_source_state(self, source_name: str) -> Dict[str, Any]:
         """Returns scraper state checkpoint from Supabase."""
