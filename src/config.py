@@ -48,8 +48,10 @@ class AgentConfig:
         self.browser_profiles_dir: Path = Path(os.getenv("JOB_APP_BROWSER_PROFILES_DIR", str(self.base_dir))).resolve()
         self.app_browser_profile: Path = Path(os.getenv("JOB_APP_BROWSER_PROFILE", str(self.browser_profiles_dir / ".browser_profile_app"))).resolve()
         self.search_browser_profile: Path = Path(os.getenv("JOB_SEARCH_BROWSER_PROFILE", str(self.browser_profiles_dir / ".browser_profile_search"))).resolve()
+        self.scout_browser_profile: Path = Path(os.getenv("JOB_SCOUT_BROWSER_PROFILE", str(self.browser_profiles_dir / ".browser_profile_scout"))).resolve()
         self.app_cdp_port: int = int(os.getenv("BROWSER_CDP_PORT", os.getenv("APP_CDP_PORT", "9222")))
         self.search_cdp_port: int = int(os.getenv("SEARCH_BROWSER_CDP_PORT", os.getenv("SEARCH_CDP_PORT", "9223")))
+        self.scout_cdp_port: int = int(os.getenv("SCOUT_BROWSER_CDP_PORT", os.getenv("SCOUT_CDP_PORT", "9224")))
 
         # Server Settings
         self.server_host: str = os.getenv("JOB_APP_SERVER_HOST", "0.0.0.0")
