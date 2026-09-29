@@ -6,7 +6,7 @@ Exposes REST APIs and serves the consolidated central command dashboard.
 import logging
 from pathlib import Path
 from typing import Optional, List
-from fastapi import FastAPI, Query, BackgroundTasks
+from fastapi import FastAPI, Query, BackgroundTasks, HTTPException
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -88,9 +88,19 @@ async def fetch_job_detail(job_id: str):
     """Fetches and scrapes full JD and posted recruiters from LinkedIn for a specific job."""
     from job_search_system.linkedin_source import LinkedInJobSource, ScrapeDetailError
     from job_search_system.repository import JobRepository
+    from job_application_agent.launch_browser import is_port_open, launch_browser
+    import asyncio
 
     repo = JobRepository()
     source = LinkedInJobSource()
+
+    if not is_port_open(source.cdp_port):
+        logger.info("Search CDP port %d not open; auto-launching before scrape...", source.cdp_port)
+        launch_browser(role="search", port=source.cdp_port)
+        for _ in range(25):
+            if is_port_open(source.cdp_port):
+                break
+            await asyncio.sleep(0.4)
 
     source_job_id = job_id
     try:
@@ -167,11 +177,24 @@ async def trigger_batch_scrape(background_tasks: BackgroundTasks, limit: int = 1
 async def enrich_job_recruiters(job_id: str):
     """Performs real enrichment: scouts recruiter contacts and discovers verified corporate emails."""
     try:
+        import asyncio
         from job_enrichment_system.service import JobEnrichmentService
+        from job_application_agent.launch_browser import is_port_open, launch_browser
+
+        from job_enrichment_system.config import config as enrich_config
+        scout_port = getattr(enrich_config, "scout_cdp_port", 9224)
+        if not is_port_open(scout_port):
+            logger.info("Scout CDP port %d not open; auto-launching before enrichment...", scout_port)
+            launch_browser(role="scout", port=scout_port)
+            for _ in range(25):
+                if is_port_open(scout_port):
+                    break
+                await asyncio.sleep(0.4)
+
         enricher = JobEnrichmentService()
         # enrich_job() persists its own success/error state directly to
         # job_postings.metadata.enrichment -- no separate logging needed here.
-        result = enricher.enrich_job(job_id)
+        result = await asyncio.to_thread(enricher.enrich_job, job_id)
         return result
     except Exception as e:
         logger.error("Error running recruiter enrichment on %s: %s", job_id, e)
@@ -281,8 +304,8 @@ async def filter_job_endpoint(job_id: str):
 
 
 @app.post("/api/jobs/{job_id}/tailor-resume")
-async def tailor_resume_endpoint(job_id: str):
-    """Triggers specialized ATS resume tailoring for an approved (YES) job."""
+async def tailor_resume_endpoint(job_id: str, bypass_filter: bool = Query(False), subtype: Optional[str] = Query(None)):
+    """Triggers specialized ATS resume tailoring for a job. Supports bypass_filter=True and subtype override."""
     try:
         from job_resume_tailor_agent.service import ResumeTailorService
         from shared.supabase_client import SupabaseManager
@@ -299,13 +322,11 @@ async def tailor_resume_endpoint(job_id: str):
 
         j = res.data[0]
         actual_id = j.get("id")
-        if j.get("decision") != "YES":
-            return {"status": "error", "message": f"Job is not approved (decision: {j.get('decision')}). Resume tailoring requires Filter YES."}
+        if j.get("decision") != "YES" and not bypass_filter:
+            return {"status": "error", "message": f"Job is not approved (decision: {j.get('decision')}). Set bypass_filter=true to tailor anyway."}
 
         resume_service = ResumeTailorService()
-        # tailor_for_job() persists both success and failure directly to
-        # tailored_resumes (status='success'/'FAILED') -- no separate logging needed.
-        result = resume_service.tailor_for_job(actual_id)
+        result = resume_service.tailor_for_job(actual_id, forced_subtype=subtype)
         return result
     except Exception as e:
         logger.error("Error tailoring resume for %s: %s", job_id, e)
@@ -313,8 +334,8 @@ async def tailor_resume_endpoint(job_id: str):
 
 
 @app.post("/api/jobs/{job_id}/draft-cold-mail")
-async def draft_cold_mail_endpoint(job_id: str):
-    """Generates personalized Gmail outreach draft for an approved job with verified recruiter email."""
+async def draft_cold_mail_endpoint(job_id: str, bypass_filter: bool = Query(False)):
+    """Generates personalized Gmail outreach draft. Supports bypass_filter=True."""
     try:
         from job_cold_mailer_agent.service import ColdMailerService
         from shared.supabase_client import SupabaseManager
@@ -331,12 +352,10 @@ async def draft_cold_mail_endpoint(job_id: str):
 
         j = res.data[0]
         actual_id = j.get("id")
-        if j.get("decision") != "YES":
-            return {"status": "error", "message": f"Job is not approved (decision: {j.get('decision')}). Cold outreach requires Filter YES."}
+        if j.get("decision") != "YES" and not bypass_filter:
+            return {"status": "error", "message": f"Job is not approved (decision: {j.get('decision')}). Set bypass_filter=true to draft anyway."}
 
         cold_mailer = ColdMailerService()
-        # draft_for_job() persists both success and failure directly to
-        # cold_email_drafts (status='DRAFTED'/'FAILED') -- no separate logging needed.
         result = cold_mailer.draft_for_job(actual_id)
         return result
     except Exception as e:
@@ -348,14 +367,15 @@ APPLICATION_TERMINAL_STATUSES = ["SUBMITTED", "READY_FOR_REVIEW", "COMPLETED"]
 
 
 @app.post("/api/jobs/{job_id}/enqueue-application")
-async def enqueue_application_endpoint(job_id: str, force: bool = Query(False)):
-    """Enqueues approved job into task_queue for CDP browser worker execution. Supports force=True."""
+async def enqueue_application_endpoint(job_id: str, force: bool = Query(False), bypass_filter: bool = Query(False)):
+    """Enqueues job into task_queue for CDP browser worker execution. Supports force=True and bypass_filter=True."""
     try:
         from shared.queue_manager import ResilientQueueManager
         from shared.supabase_client import SupabaseManager
+        from shared.application_skip_rules import evaluate_skip
 
         sb = SupabaseManager().get_client()
-        query = sb.table("job_postings").select("id, decision, apply_url").limit(1)
+        query = sb.table("job_postings").select("id, decision, apply_url, apply_type, companies(name)").limit(1)
         if "-" in job_id and len(job_id) > 20:
             res = query.eq("id", job_id).execute()
         else:
@@ -370,8 +390,32 @@ async def enqueue_application_endpoint(job_id: str, force: bool = Query(False)):
         if not apply_url:
             return {"status": "error", "message": "Job does not have an apply_url."}
 
-        if j.get("decision") != "YES":
-            return {"status": "error", "message": f"Job is not approved (decision: {j.get('decision')}). Application requires Filter YES."}
+        if j.get("decision") != "YES" and not bypass_filter and not force:
+            return {"status": "error", "message": f"Job is not approved (decision: {j.get('decision')}). Application requires Filter YES or force/bypass_filter=True."}
+
+        # --- Deterministic Skip Rules (Easy Apply + Company block-list) ---
+        apply_type = j.get("apply_type", "")
+        company_name = (j.get("companies") or {}).get("name", "") if isinstance(j.get("companies"), dict) else ""
+        should_skip, skip_reason = evaluate_skip(apply_url, apply_type, company_name)
+        if should_skip:
+            # Record as a FAILED task so the right panel shows it and allows re-triggering
+            try:
+                from shared.queue_manager import ResilientQueueManager as QM
+                from datetime import datetime, timezone
+                task_id = f"skip_{actual_id[:8]}_{int(datetime.now(timezone.utc).timestamp())}"
+                sb.table("tasks").insert({
+                    "id": task_id,
+                    "job_url": apply_url,
+                    "job_posting_id": actual_id,
+                    "status": "FAILED",
+                    "mode": "skip",
+                    "summary": skip_reason,
+                    "error_message": skip_reason,
+                    "portal_family": "skipped",
+                }).execute()
+            except Exception as _skip_rec_err:
+                logger.warning("Could not record skip task for %s: %s", job_id, _skip_rec_err)
+            return {"status": "skipped", "reason": skip_reason, "job_id": actual_id}
 
         # Terminal Rule: a job already SUBMITTED/READY_FOR_REVIEW/COMPLETED must
         # never be re-enqueued, even with force=True -- force only bypasses the
@@ -722,6 +766,537 @@ async def update_mode(payload: Optional[ModePayload] = None, mode: Optional[str]
         target_mode = "dev"
     success = set_global_system_mode(target_mode)
     return {"status": "success" if success else "error", "mode": get_global_system_mode()}
+
+
+# ── Page routes for sub-pages ──────────────────────────────────────────────
+
+@app.get("/templates", response_class=HTMLResponse)
+async def serve_templates_page():
+    f = static_dir / "templates.html"
+    return HTMLResponse(content=f.read_text(encoding="utf-8"))
+
+@app.get("/profile", response_class=HTMLResponse)
+async def serve_profile_page():
+    f = static_dir / "profile.html"
+    return HTMLResponse(content=f.read_text(encoding="utf-8"))
+
+
+# ── Candidate Profile API ──────────────────────────────────────────────────
+
+@app.get("/api/profile")
+async def get_candidate_profile():
+    """Returns the full candidate profile as {entries: [{label, value, description}]}."""
+    try:
+        import sys
+        _root = Path(__file__).resolve().parent.parent
+        if str(_root) not in sys.path:
+            sys.path.insert(0, str(_root))
+        from job_application_agent.src.profile_loader import get_raw_profile_json
+        return get_raw_profile_json()
+    except Exception as e:
+        logger.error("Profile read error: %s", e)
+        return {"entries": [], "error": str(e)}
+
+
+class ProfileEntry(BaseModel):
+    label: str
+    value: str
+    description: Optional[str] = ""
+
+class ProfilePayload(BaseModel):
+    entries: List[ProfileEntry]
+
+@app.put("/api/profile")
+async def save_candidate_profile(payload: ProfilePayload):
+    """Saves the full candidate profile entries list to Supabase."""
+    try:
+        import sys
+        _root = Path(__file__).resolve().parent.parent
+        if str(_root) not in sys.path:
+            sys.path.insert(0, str(_root))
+        from job_application_agent.src.profile_loader import save_candidate_profile as _save
+        entries = [e.model_dump() for e in payload.entries]
+        count = _save(entries)
+        return {"status": "success", "saved": count}
+    except Exception as e:
+        logger.error("Profile save error: %s", e)
+        return {"status": "error", "message": str(e)}
+
+
+# ── Blocked Companies & Application Skip-List APIs ──────────────────────────
+
+@app.get("/api/skip-rules")
+async def get_skip_rules():
+    """Returns the current deterministic skip-list (companies + patterns)."""
+    try:
+        from shared.blocked_companies import get_blocked_companies_config
+        from shared.application_skip_rules import EASY_APPLY_URL_PATTERNS
+        cfg = get_blocked_companies_config()
+        return {
+            "skip_companies": cfg.get("skip_companies", []),
+            "current_employers": cfg.get("current_employers", []),
+            "blacklisted_companies": cfg.get("blacklisted_companies", []),
+            "easy_apply_patterns": EASY_APPLY_URL_PATTERNS
+        }
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/blocked-companies")
+async def get_blocked_companies_endpoint():
+    """Returns the unified blocked companies configuration (current employers, blacklist, manual apply)."""
+    try:
+        from shared.blocked_companies import get_blocked_companies_config
+        cfg = get_blocked_companies_config()
+        # Provide both singular and plural for frontend & API compatibility
+        cfg["current_employer"] = cfg.get("current_employers", [])
+        return cfg
+    except Exception as e:
+        logger.error("Error reading blocked companies config: %s", e)
+        return {"error": str(e)}
+
+
+class BlockedCompaniesPayload(BaseModel):
+    current_employers: Optional[List[str]] = None
+    current_employer: Optional[List[str]] = None
+    blacklisted_companies: Optional[List[str]] = None
+    skip_companies: Optional[List[str]] = None
+
+
+@app.post("/api/blocked-companies")
+async def save_blocked_companies_endpoint(payload: BlockedCompaniesPayload):
+    """Updates the unified blocked companies configuration in Supabase and memory."""
+    try:
+        from shared.blocked_companies import save_blocked_companies_config, get_blocked_companies_config
+        employers = payload.current_employers if payload.current_employers is not None else payload.current_employer
+        saved = save_blocked_companies_config(
+            current_employers=employers,
+            blacklisted_companies=payload.blacklisted_companies,
+            skip_companies=payload.skip_companies
+        )
+        cfg = get_blocked_companies_config()
+        cfg["current_employer"] = cfg.get("current_employers", [])
+        return {"status": "success", "db_persisted": saved, "config": cfg}
+    except Exception as e:
+        logger.error("Error saving blocked companies config: %s", e)
+        return {"status": "error", "message": str(e)}
+
+
+# ── Middle-Stage Manual Enqueue & Ingestion APIs ────────────────────────────
+
+class ManualJobPayload(BaseModel):
+    title: str
+    company_name: Optional[str] = None
+    company: Optional[str] = None
+    apply_url: Optional[str] = None
+    location: Optional[str] = "Remote"
+    jrd_text: Optional[str] = None
+    employment_type: Optional[str] = "Full-time"
+    target_stage: Optional[str] = "ingest"  # "ingest", "filter", "enrichment", "resume", "cold_mail", "application", "cascade"
+    resume_url: Optional[str] = None
+    force: Optional[bool] = False
+
+
+@app.post("/api/jobs/manual-create")
+async def manual_create_job(payload: ManualJobPayload, background_tasks: BackgroundTasks):
+    """
+    Manually creates a job posting from any source (URL, pasted JD) and enqueues to any target stage.
+    """
+    import time
+    from datetime import datetime, timezone
+    try:
+        from shared.supabase_client import SupabaseManager
+        from shared.blocked_companies import evaluate_company_policy
+
+        comp_name = (payload.company_name or payload.company or "").strip()
+        # Guard: check blocked companies policy
+        is_blocked, cat, reason = evaluate_company_policy(comp_name)
+        if is_blocked and cat in ("CURRENT_EMPLOYER", "BLACKLIST") and not payload.force:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=400, detail=f"Company '{comp_name}' is blocked by policy: {reason}")
+
+        sb = SupabaseManager().get_client()
+
+        # 1. Ensure company exists
+        comp_id = None
+        c_name = comp_name
+
+        if c_name:
+            c_res = sb.table("companies").upsert({"name": c_name}, on_conflict="name").execute()
+            if c_res.data:
+                comp_id = c_res.data[0].get("id")
+            else:
+                fc = sb.table("companies").select("id").eq("name", c_name).limit(1).execute()
+                if fc.data:
+                    comp_id = fc.data[0].get("id")
+
+        source_jid = f"manual_{int(time.time() * 1000)}"
+        apply_url = (payload.apply_url or "").strip() or f"https://manual-job.local/{source_jid}"
+        jrd = (payload.jrd_text or "").strip()
+
+        job_payload = {
+            "source": "manual",
+            "source_job_id": source_jid,
+            "title": payload.title.strip(),
+            "company_id": comp_id,
+            "company_name": c_name,
+            "location": payload.location or "Remote",
+            "employment_type": payload.employment_type or "Full-time",
+            "apply_url": apply_url,
+            "jrd_text": jrd,
+            "status": "SCRAPED" if len(jrd) > 50 else "INDEXED",
+            "metadata": {
+                "manual_entry": True,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "target_stage": payload.target_stage
+            }
+        }
+        res = sb.table("job_postings").insert(job_payload).execute()
+        if not res.data:
+            return {"status": "error", "message": "Failed to create job posting record."}
+
+        new_job = res.data[0]
+        actual_id = new_job.get("id")
+        stage = (payload.target_stage or "ingest").lower()
+        result_details = {}
+
+        if stage == "filter":
+            from job_filter_agent.service import JobFilterService
+            job_dict = {
+                "source": "manual",
+                "source_job_id": source_jid,
+                "title": payload.title,
+                "company_name": c_name,
+                "jrd_text": jrd,
+                "apply_url": apply_url,
+                "metadata": new_job.get("metadata") or {}
+            }
+            filter_res = JobFilterService().filter_and_record_job(actual_id, job_dict)
+            result_details["filter"] = {"decision": filter_res.decision, "reason": filter_res.reason}
+        elif stage == "enrichment":
+            from job_enrichment_system.service import JobEnrichmentService
+            enr_res = JobEnrichmentService().enrich_job(actual_id)
+            result_details["enrichment"] = enr_res
+        elif stage == "resume":
+            from job_resume_tailor_agent.service import ResumeTailorService
+            tailor_res = ResumeTailorService().tailor_for_job(actual_id)
+            result_details["resume"] = tailor_res
+        elif stage == "cold_mail":
+            from job_cold_mailer_agent.service import ColdMailerService
+            mail_res = ColdMailerService().draft_for_job(actual_id)
+            result_details["cold_mail"] = mail_res
+        elif stage == "application":
+            from shared.queue_manager import ResilientQueueManager
+            q_res = ResilientQueueManager().enqueue_application_task(
+                job_url=apply_url,
+                resume_url=payload.resume_url,
+                job_posting_id=actual_id,
+                priority=2,
+                force=True
+            )
+            result_details["application"] = {"task_id": q_res.get("task_id")}
+        elif stage == "cascade":
+            background_tasks.add_task(run_job_cascade, actual_id)
+            result_details["cascade"] = "Cascade initiated in background"
+
+        return {
+            "status": "success",
+            "job_id": actual_id,
+            "source_job_id": source_jid,
+            "target_stage": stage,
+            "details": result_details
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Error creating manual job: %s", e)
+        return {"status": "error", "message": str(e)}
+
+
+class DirectApplicationPayload(BaseModel):
+    job_url: Optional[str] = None
+    portal_url: Optional[str] = None
+    job_title: Optional[str] = "Direct Application"
+    company_name: Optional[str] = None
+    company: Optional[str] = None
+    resume_url: Optional[str] = None
+    mode: Optional[str] = None
+    job_posting_id: Optional[str] = None
+    force: Optional[bool] = True
+
+
+@app.post("/api/application/enqueue-direct")
+async def enqueue_direct_application(payload: DirectApplicationPayload):
+    """
+    Directly enqueues an application task into task_queue for browser execution,
+    bypassing prior stages and Filter YES requirements.
+    """
+    import time
+    try:
+        from shared.queue_manager import ResilientQueueManager
+        from shared.supabase_client import SupabaseManager
+        from shared.blocked_companies import evaluate_company_policy
+        from shared.application_skip_rules import evaluate_skip
+
+        target_url = (payload.job_url or payload.portal_url or "").strip()
+        if not target_url:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=400, detail="Either job_url or portal_url is required.")
+
+        comp_name = (payload.company_name or payload.company or "").strip()
+        is_blocked, cat, reason = evaluate_company_policy(comp_name)
+        if is_blocked and cat == "CURRENT_EMPLOYER" and not payload.force:
+            return {"status": "blocked", "category": cat, "message": reason}
+
+        should_skip, skip_reason = evaluate_skip(target_url, "", comp_name)
+        if should_skip and not payload.force:
+            return {"status": "skipped", "reason": skip_reason}
+
+        sb = SupabaseManager().get_client()
+        actual_job_id = payload.job_posting_id
+
+        # If no linked job posting exists, create one for full dashboard visibility
+        if not actual_job_id:
+            source_jid = f"direct_{int(time.time() * 1000)}"
+            comp_id = None
+            if comp_name:
+                c_res = sb.table("companies").upsert({"name": comp_name}, on_conflict="name").execute()
+                if c_res.data:
+                    comp_id = c_res.data[0].get("id")
+
+            j_res = sb.table("job_postings").insert({
+                "source": "direct_apply",
+                "source_job_id": source_jid,
+                "title": payload.job_title or "Direct Job Application",
+                "company_name": comp_name,
+                "company_id": comp_id,
+                "apply_url": target_url,
+                "status": "PROCESSING",
+                "decision": "YES",
+                "decision_reason": "DIRECT_MANUAL_APPLY",
+                "metadata": {"direct_application": True}
+            }).execute()
+            if j_res.data:
+                actual_job_id = j_res.data[0].get("id")
+
+        queue_mgr = ResilientQueueManager()
+        task = queue_mgr.enqueue_application_task(
+            job_url=target_url,
+            resume_url=payload.resume_url,
+            job_posting_id=actual_job_id,
+            priority=2,
+            mode_override=payload.mode,
+            force=payload.force or True
+        )
+        return {
+            "status": "success",
+            "task_id": task.get("task_id"),
+            "job_url": target_url,
+            "job_posting_id": actual_job_id
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Error in direct application enqueue: %s", e)
+        return {"status": "error", "message": str(e)}
+
+
+class FilterOverridePayload(BaseModel):
+    decision: str  # "YES" or "NO"
+    reason: Optional[str] = "MANUAL_OVERRIDE"
+    tier: Optional[str] = "Tier 1 MNC"
+    notes: Optional[str] = ""
+
+
+@app.post("/api/jobs/{job_id}/override-filter")
+async def override_filter_decision(job_id: str, payload: FilterOverridePayload):
+    """
+    Manually overrides the AI fit filter decision (YES or NO) for a job posting.
+    If YES, publishes job.approved event so downstream stages can proceed.
+    """
+    try:
+        from shared.supabase_client import SupabaseManager
+        sb = SupabaseManager().get_client()
+
+        query = sb.table("job_postings").select("id, title, company_name, source_job_id, apply_url").limit(1)
+        if "-" in job_id and len(job_id) > 20:
+            res = query.eq("id", job_id).execute()
+        else:
+            res = query.eq("source_job_id", job_id).execute()
+
+        if not res.data:
+            return {"status": "error", "message": f"Job {job_id} not found."}
+
+        actual_id = res.data[0]["id"]
+        job_title = res.data[0].get("title", "")
+        comp_name = res.data[0].get("company_name", "")
+        dec = payload.decision.upper().strip()
+        if dec not in ["YES", "NO"]:
+            dec = "YES"
+
+        new_status = "READY_FOR_APPLICATION" if dec == "YES" else "FILTER_REJECTED"
+        sb.table("job_postings").update({
+            "decision": dec,
+            "decision_reason": payload.reason or "MANUAL_OVERRIDE",
+            "decision_explanation": payload.notes or "Manually overridden by operator in dashboard",
+            "matched_tier": payload.tier or "Tier 1 MNC",
+            "status": new_status
+        }).eq("id", actual_id).execute()
+
+        # If YES, publish to Redis event stream
+        if dec == "YES":
+            try:
+                from shared.redis_event_bus import event_bus, EVENT_JOB_APPROVED
+                event_bus.publish(EVENT_JOB_APPROVED, {
+                    "job_id": actual_id,
+                    "title": job_title,
+                    "company": comp_name,
+                    "tier": payload.tier or "Tier 1 MNC",
+                    "manual_override": True
+                })
+            except Exception as _bus_ex:
+                logger.debug("Redis publish skipped: %s", _bus_ex)
+
+        return {
+            "status": "success",
+            "job_id": actual_id,
+            "decision": dec,
+            "decision_reason": payload.reason or "MANUAL_OVERRIDE",
+            "tier": payload.tier
+        }
+    except Exception as e:
+        logger.error("Error overriding filter decision for %s: %s", job_id, e)
+        return {"status": "error", "message": str(e)}
+
+
+class ManualContactPayload(BaseModel):
+    name: str
+    email: Optional[str] = None
+    headline: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    role_in_job: Optional[str] = "hiring_team"
+
+
+@app.post("/api/jobs/{job_id}/manual-contact")
+async def add_manual_contact_for_job(job_id: str, payload: ManualContactPayload):
+    """
+    Manually attaches a recruiter / HR contact to a job, bypassing scraping.
+    """
+    try:
+        from shared.supabase_client import SupabaseManager
+        sb = SupabaseManager().get_client()
+
+        query = sb.table("job_postings").select("id, company_id, title, company_name").limit(1)
+        if "-" in job_id and len(job_id) > 20:
+            res = query.eq("id", job_id).execute()
+        else:
+            res = query.eq("source_job_id", job_id).execute()
+
+        if not res.data:
+            return {"status": "error", "message": f"Job {job_id} not found."}
+
+        job = res.data[0]
+        actual_id = job["id"]
+        comp_id = job.get("company_id")
+
+        c_payload = {
+            "name": payload.name.strip(),
+            "email": (payload.email or "").strip() or None,
+            "headline": (payload.headline or "").strip() or None,
+            "linkedin_url": (payload.linkedin_url or "").strip() or None,
+            "contact_type": "in_house_hr",
+            "company_id": comp_id
+        }
+
+        if c_payload.get("linkedin_url"):
+            c_res = sb.table("contacts").upsert(c_payload, on_conflict="linkedin_url").execute()
+        elif c_payload.get("email"):
+            c_res = sb.table("contacts").insert(c_payload).execute()
+        else:
+            c_res = sb.table("contacts").insert(c_payload).execute()
+
+        contact_id = c_res.data[0].get("id") if c_res.data else None
+        if contact_id:
+            sb.table("job_recruiter_links").upsert({
+                "job_posting_id": actual_id,
+                "contact_id": contact_id,
+                "role_in_job": payload.role_in_job or "hiring_team",
+                "is_primary": True
+            }, on_conflict="job_posting_id,contact_id").execute()
+
+        # Mark job as enriched
+        sb.table("job_postings").update({"is_enriched": True}).eq("id", actual_id).execute()
+
+        # If email is present, emit job.enriched event to Redis
+        if c_payload.get("email"):
+            try:
+                from shared.redis_event_bus import event_bus, EVENT_JOB_ENRICHED
+                event_bus.publish(EVENT_JOB_ENRICHED, {
+                    "job_id": actual_id,
+                    "state": "DONE",
+                    "emails_count": 1,
+                    "contacts_count": 1
+                })
+            except Exception as _bus_ex:
+                logger.debug("Redis publish skipped: %s", _bus_ex)
+
+        return {"status": "success", "job_id": actual_id, "contact_id": contact_id, "contact": c_payload}
+    except Exception as e:
+        logger.error("Error adding manual contact for %s: %s", job_id, e)
+        return {"status": "error", "message": str(e)}
+
+
+class AttachResumePayload(BaseModel):
+    pdf_url: Optional[str] = None
+    resume_url: Optional[str] = None
+    google_docs_url: Optional[str] = None
+    template_name: Optional[str] = "Manual Custom Resume"
+
+
+@app.post("/api/jobs/{job_id}/attach-resume")
+async def attach_custom_resume_for_job(job_id: str, payload: AttachResumePayload):
+    """
+    Manually attaches a custom resume PDF/Docs link to a job posting.
+    """
+    try:
+        from shared.supabase_client import SupabaseManager
+        sb = SupabaseManager().get_client()
+
+        target_pdf = (payload.pdf_url or payload.resume_url or "").strip()
+        if not target_pdf:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=400, detail="pdf_url or resume_url is required.")
+
+        query = sb.table("job_postings").select("id, title, company_name").limit(1)
+        if "-" in job_id and len(job_id) > 20:
+            res = query.eq("id", job_id).execute()
+        else:
+            res = query.eq("source_job_id", job_id).execute()
+
+        if not res.data:
+            return {"status": "error", "message": f"Job {job_id} not found."}
+
+        job = res.data[0]
+        actual_id = job["id"]
+
+        r_res = sb.table("tailored_resumes").insert({
+            "job_posting_id": actual_id,
+            "company_name": job.get("company_name", "Company"),
+            "role_title": job.get("title", "Role"),
+            "template_name": payload.template_name or "Manual Custom Resume",
+            "pdf_url": target_pdf,
+            "google_docs_url": (payload.google_docs_url or "").strip() or None,
+            "status": "success"
+        }).execute()
+
+        sb.table("job_postings").update({"resume_tailored": True}).eq("id", actual_id).execute()
+        return {"status": "success", "job_id": actual_id, "resume": r_res.data[0] if r_res.data else {}}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Error attaching resume for %s: %s", job_id, e)
+        return {"status": "error", "message": str(e)}
+
 
 
 def start():

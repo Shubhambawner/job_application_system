@@ -405,27 +405,101 @@ class DashboardDataService:
             lookup_urls.add(f"https://www.linkedin.com/jobs/view/{job['source_job_id']}/")
         url_list = list(lookup_urls)
 
-        # 2. Stage 1: Scrape Telemetry
+        # 2. Stage 1: Scrape Telemetry — read persisted run history
         jrd = job.get("jrd_text") or ""
-        scrape_runs = [{
-            "run_number": 1,
-            "timestamp": job.get("created_at"),
-            "status": "SCRAPED" if len(jrd.strip()) > 50 else "PENDING",
-            "metrics": {
-                "char_count": len(jrd),
-                "word_count": len(jrd.split()) if jrd else 0,
-                "source": job.get("source", "linkedin")
-            },
-            "data": {
-                "jrd_text": jrd,
-                "jrd_html": job.get("jrd_html"),
-                "source_job_id": job.get("source_job_id"),
-                "location": job.get("location"),
-                "employment_type": job.get("employment_type"),
-                "seniority": job.get("seniority")
-            },
-            "artifacts": []
-        }]
+        meta = job.get("metadata") or {}
+        raw_scrape_history = meta.get("scrape_history") or []
+        scrape_runs = []
+        for entry in raw_scrape_history:
+            rn = entry.get("run_number", len(scrape_runs) + 1)
+            status = entry.get("status", "SCRAPED")
+            scrape_runs.append({
+                "run_number": rn,
+                "timestamp": entry.get("timestamp") or job.get("created_at"),
+                "status": status,
+                "summary": entry.get("error_message") if status == "FAILED" else None,
+                "metrics": {
+                    "char_count": entry.get("char_count", 0),
+                    "word_count": entry.get("word_count", 0),
+                    "source": entry.get("source", job.get("source", "linkedin"))
+                },
+                "data": {
+                    "jrd_text": jrd if status == "SCRAPED" else None,
+                    "jrd_html": job.get("jrd_html") if status == "SCRAPED" else None,
+                    "source_job_id": job.get("source_job_id"),
+                    "location": entry.get("location") or job.get("location"),
+                    "employment_type": entry.get("employment_type") or job.get("employment_type"),
+                    "seniority": entry.get("seniority"),
+                    "error_message": entry.get("error_message")
+                },
+                "artifacts": []
+            })
+
+        # Fallback: synthesise a single run from job columns (pre-history jobs)
+        if not scrape_runs:
+            scrape_runs.append({
+                "run_number": 1,
+                "timestamp": job.get("created_at"),
+                "status": "SCRAPED" if len(jrd.strip()) > 50 else "PENDING",
+                "metrics": {
+                    "char_count": len(jrd),
+                    "word_count": len(jrd.split()) if jrd else 0,
+                    "source": job.get("source", "linkedin")
+                },
+                "data": {
+                    "jrd_text": jrd,
+                    "jrd_html": job.get("jrd_html"),
+                    "source_job_id": job.get("source_job_id"),
+                    "location": job.get("location"),
+                    "employment_type": job.get("employment_type"),
+                    "seniority": job.get("seniority")
+                },
+                "artifacts": []
+            })
+        elif len(jrd.strip()) > 50 and not any(r.get("status") == "SCRAPED" for r in scrape_runs):
+            # If job already had a JD but history only recorded subsequent errors, keep original scrape as Run 1
+            scrape_runs.insert(0, {
+                "run_number": 1,
+                "timestamp": job.get("created_at"),
+                "status": "SCRAPED",
+                "metrics": {
+                    "char_count": len(jrd),
+                    "word_count": len(jrd.split()) if jrd else 0,
+                    "source": job.get("source", "linkedin")
+                },
+                "data": {
+                    "jrd_text": jrd,
+                    "jrd_html": job.get("jrd_html"),
+                    "source_job_id": job.get("source_job_id"),
+                    "location": job.get("location"),
+                    "employment_type": job.get("employment_type"),
+                    "seniority": job.get("seniority")
+                },
+                "artifacts": []
+            })
+            for i, r in enumerate(scrape_runs):
+                r["run_number"] = i + 1
+
+        # Always surface the most recent scrape error as a visible run if it's newer than history
+        last_err = job.get("last_scrape_error")
+        last_err_at = job.get("last_scrape_error_at")
+        if last_err and last_err_at:
+            already_in_history = any(
+                r.get("data", {}).get("error_message") == last_err
+                for r in scrape_runs
+                if r.get("status") == "FAILED"
+            )
+            if not already_in_history:
+                scrape_runs.append({
+                    "run_number": len(scrape_runs) + 1,
+                    "timestamp": last_err_at,
+                    "status": "FAILED",
+                    "summary": last_err,
+                    "metrics": {"char_count": 0, "word_count": 0, "source": job.get("source", "linkedin")},
+                    "data": {"error_message": last_err, "source_job_id": job.get("source_job_id")},
+                    "artifacts": []
+                })
+
 
         # 3. Stage 2: Filter Telemetry
         dec = job.get("decision")
@@ -498,23 +572,71 @@ class DashboardDataService:
             else:
                 enrich_status = "PENDING"
 
-        enrich_runs = [{
-            "run_number": 1,
-            "timestamp": enrich_meta.get("timestamp") or job.get("updated_at"),
-            "status": enrich_status,
-            "metrics": {
-                "recruiter_count": len(contacts_data),
-                "emails_count": sum(1 for c in contacts_data if c.get("email")),
-                "company_domain": enrich_meta.get("domain") or (job.get("companies") or {}).get("domain")
-            },
-            "data": {
-                "recruiters": contacts_data,
-                "domain": enrich_meta.get("domain") or (job.get("companies") or {}).get("domain"),
-                "reason": enrich_meta.get("reason"),
-                "hunter_queries": enrich_meta.get("hunter_queries")
-            },
-            "artifacts": []
-        }]
+        raw_enrich_history = meta.get("enrichment_history") or []
+        enrich_runs = []
+        for entry in raw_enrich_history:
+            rn = entry.get("run_number", len(enrich_runs) + 1)
+            run_status = entry.get("status", enrich_status)
+            # Attach live contacts only to the latest DONE/PARTIAL run; earlier runs carry summary only
+            is_latest = rn == len(raw_enrich_history)
+            enrich_runs.append({
+                "run_number": rn,
+                "timestamp": entry.get("timestamp") or job.get("updated_at"),
+                "status": run_status,
+                "summary": entry.get("reason") if run_status in ("SCOUT_ERROR", "NOT_EXPOSED", "UNKNOWN_COMPANY") else None,
+                "metrics": {
+                    "recruiter_count": len(contacts_data) if is_latest else entry.get("contacts_count", 0),
+                    "emails_count": sum(1 for c in contacts_data if c.get("email")) if is_latest else entry.get("emails_found", 0),
+                    "company_domain": enrich_meta.get("domain") or (job.get("companies") or {}).get("domain")
+                },
+                "data": {
+                    "recruiters": contacts_data if is_latest else [],
+                    "domain": enrich_meta.get("domain") or (job.get("companies") or {}).get("domain"),
+                    "reason": entry.get("reason"),
+                    "hunter_queries": enrich_meta.get("hunter_queries") if is_latest else None
+                },
+                "artifacts": []
+            })
+
+        # Fallback: synthesize a single run for legacy jobs without history
+        if not enrich_runs:
+            enrich_runs.append({
+                "run_number": 1,
+                "timestamp": enrich_meta.get("timestamp") or job.get("updated_at"),
+                "status": enrich_status,
+                "metrics": {
+                    "recruiter_count": len(contacts_data),
+                    "emails_count": sum(1 for c in contacts_data if c.get("email")),
+                    "company_domain": enrich_meta.get("domain") or (job.get("companies") or {}).get("domain")
+                },
+                "data": {
+                    "recruiters": contacts_data,
+                    "domain": enrich_meta.get("domain") or (job.get("companies") or {}).get("domain"),
+                    "reason": enrich_meta.get("reason"),
+                    "hunter_queries": enrich_meta.get("hunter_queries")
+                },
+                "artifacts": []
+            })
+        elif (contacts_data or job.get("is_enriched")) and not any(r.get("status") in ("DONE", "PARTIAL") for r in enrich_runs):
+            enrich_runs.insert(0, {
+                "run_number": 1,
+                "timestamp": enrich_meta.get("timestamp") or job.get("created_at"),
+                "status": "DONE" if (job.get("is_enriched") or any(c.get("email") for c in contacts_data)) else "PARTIAL",
+                "metrics": {
+                    "recruiter_count": len(contacts_data),
+                    "emails_count": sum(1 for c in contacts_data if c.get("email")),
+                    "company_domain": enrich_meta.get("domain") or (job.get("companies") or {}).get("domain")
+                },
+                "data": {
+                    "recruiters": contacts_data,
+                    "domain": enrich_meta.get("domain") or (job.get("companies") or {}).get("domain"),
+                    "reason": enrich_meta.get("reason"),
+                    "hunter_queries": enrich_meta.get("hunter_queries")
+                },
+                "artifacts": []
+            })
+            for i, r in enumerate(enrich_runs):
+                r["run_number"] = i + 1
 
         # 5. Stage 4: Resume Tailoring Telemetry (Multi-Run support from tailored_resumes table)
         resume_runs = []
