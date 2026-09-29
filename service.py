@@ -48,6 +48,21 @@ class ResumeTailorService:
         company_info = job.get("companies") or {}
         company_name = company_info.get("name") or "Company"
 
+        # Guard: Blocked Company / Current Employer Policy
+        try:
+            from shared.blocked_companies import evaluate_company_policy
+            is_blocked, cat, reason = evaluate_company_policy(company_name)
+            if is_blocked and cat in ("CURRENT_EMPLOYER", "BLACKLIST"):
+                logger.warning("Resume tailoring skipped for job %s: company '%s' is %s", job_id, company_name, cat)
+                return {
+                    "status": "blocked",
+                    "reason": reason,
+                    "retryable": False,
+                    "message": f"Resume tailoring skipped: '{company_name}' is {cat} ({reason})"
+                }
+        except Exception as _e:
+            logger.debug("Resume tailoring blocked company check skipped: %s", _e)
+
         # Idempotency check: prevent duplicate resume tailoring if retry occurs.
         # Only a successful prior attempt counts -- a FAILED row must not be
         # mistaken for "already tailored" (it has no usable pdf_url).
