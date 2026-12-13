@@ -1,0 +1,32 @@
+{
+  "_comment": "Single source of truth for model routing. Each model id maps to an engine ('agy' or 'claude') + the literal value passed to that CLI's --model flag. Claude entries may also set 'effort' (low|medium|high|xhigh|max), passed to `claude --effort`. Add/remove/reorder entries here without touching code — agent_runner.py and portal_detector.py read this file at import time.",
+
+  "models": {
+    "gpt-oss-120b-medium":  { "engine": "agy",    "cli_model": "gpt-oss-120b-medium" },
+    "claude-haiku-low":     { "engine": "claude", "cli_model": "haiku", "effort": "low" },
+    "gemini-3.6-flash-low": { "engine": "agy",    "cli_model": "gemini-3.6-flash-low" },
+    "gemini-3.7-flash-low": { "engine": "agy",    "cli_model": "gemini-3.7-flash-low" },
+    "gemini-3.8-flash-low": { "engine": "agy",    "cli_model": "gemini-3.8-flash-low" },
+    "gemini-3.8-flash-high":{ "engine": "agy",    "cli_model": "gemini-3.8-flash-high" },
+    "claude-haiku-high":    { "engine": "claude", "cli_model": "haiku", "effort": "low" },
+    "gemini-3.7-flash-high":{ "engine": "agy",    "cli_model": "gemini-3.7-flash-high" },
+    "gemini-3.1-pro-low":   { "engine": "agy",    "cli_model": "gemini-3.1-pro-low" }
+  },
+
+  "_cascade_comment": "Fallback order tried on failure/decommission, starting from the cheap or reliable tier picked by 'recommended' below. claude-haiku-low and claude-haiku-high are both Claude Haiku at effort=low - live testing (icims + a hard Workday posting) showed low effort already succeeds in both the cheap and high-reasoning slots, so high effort isn't worth the extra cost/latency for this model. Kept as two cascade entries (rather than collapsed to one) so each slot's dispatcher stats stay separately trackable.",
+  "cascade": [
+    "gpt-oss-120b-medium",
+    "claude-haiku-low",
+    "gemini-3.6-flash-low",
+    "gemini-3.8-flash-low",
+    "gemini-3.8-flash-high",
+    "claude-haiku-high",
+    "gemini-3.7-flash-high",
+    "gemini-3.1-pro-low"
+  ],
+
+  "recommended": {
+    "known_portal": "gpt-oss-120b-medium",
+    "unknown_portal": "gemini-3.6-flash-low"
+  }
+}

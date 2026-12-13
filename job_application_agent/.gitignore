@@ -1,0 +1,60 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Browser automation profiles & runtime cache
+.browser_profile/
+.browser_profile_app/
+.browser_profile_search/
+.browser_profile_*/
+.playwright-mcp/
+
+# Local databases & storage
+data/*.db
+data/*.db-journal
+data/*.sqlite3
+*.db
+*.db-journal
+
+# Task execution artifacts & temporary captures (preserve directory structures)
+artifacts/*
+!artifacts/.gitkeep
+screenshots/*
+!screenshots/.gitkeep
+*.png
+*.jpg
+*.jpeg
+
+# Logs & runtime outputs
+logs/*
+!logs/.gitkeep
+*.log
+
+# Environment variables & local secrets
+.env
+.env.*
+.env.local
+credentials/portal_accounts.json.local
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# OS-generated files
+Thumbs.db
+[Dd]esktop.ini
+.DS_Store
+
+# IDE & Editor settings (keep .gemini/ for project MCP settings)
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
