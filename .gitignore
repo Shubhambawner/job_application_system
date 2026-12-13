@@ -1,7 +1,20 @@
 # Environment variables
 .env
+**/.env
 .env.local
 .env.*.local
+
+# Local credentials, profiles & personal artifacts (never commit)
+job_application_agent/credentials/portal_accounts.json
+job_search_system/credentials.json
+job_application_agent/static/resume.pdf
+tasks/contacts.md
+dev_resources/supabase_db_connect.md
+**/dev_resources/cloudflare_s3_api.md
+.browser_profile_*/
+**/.browser_profile_*/
+data_storage/
+**/data_storage/
 
 # Python cache
 __pycache__/
@@ -13,6 +26,9 @@ __pycache__/
 # Runtime logs & task artifacts
 *.log
 artifacts/
+**/artifacts/
+logs/audit_trail.json
+**/logs/audit_trail.json
 .gemini/
 .system_generated/
 scratch/
