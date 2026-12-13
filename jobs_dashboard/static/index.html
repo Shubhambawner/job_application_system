@@ -1,0 +1,2803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Autonomous Job Application Ecosystem — Central Command</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: { 50: '#f0fdf4', 500: '#16a34a', 600: '#15803d' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* ── Dark Mode Base ── */
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: text !important;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    * { user-select: text; }
+    button, .no-select { user-select: none; }
+
+    /* Dark scrollbars */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+    /* ── Global dark-mode overrides for Tailwind light classes ── */
+    /* These selectively re-skin the component tree without touching every class */
+
+    /* Backgrounds */
+    .bg-white   { background-color: #1e293b !important; }
+    .bg-slate-50,
+    .bg-slate-50\/50   { background-color: #162032 !important; }
+    .bg-slate-100,
+    .bg-slate-100\/70  { background-color: #1e293b !important; }
+
+    /* Borders */
+    .border-slate-200 { border-color: #334155 !important; }
+    .border-slate-300 { border-color: #475569 !important; }
+    .divide-slate-200 > * + * { border-color: #334155 !important; }
+
+    /* Text */
+    .text-slate-800, .text-slate-900 { color: #e2e8f0 !important; }
+    .text-slate-700 { color: #cbd5e1 !important; }
+    .text-slate-600 { color: #94a3b8 !important; }
+    .text-slate-500 { color: #64748b !important; }
+    .text-slate-400 { color: #475569 !important; }
+    .text-slate-300 { color: #334155 !important; }
+
+    /* Form inputs */
+    input[type="text"], select, textarea {
+      background-color: #162032 !important;
+      color: #e2e8f0 !important;
+      border-color: #334155 !important;
+    }
+    input[type="text"]::placeholder,
+    textarea::placeholder { color: #475569 !important; }
+    input[type="text"]:focus, select:focus, textarea:focus {
+      border-color: #0ea5e9 !important;
+      box-shadow: 0 0 0 1px #0ea5e9 !important;
+    }
+    select option { background: #1e293b; color: #e2e8f0; }
+
+    /* Pill filters (non-active) */
+    .filter-pill:not(.active) {
+      background-color: #1e293b !important;
+      border-color: #475569 !important;
+      color: #94a3b8 !important;
+    }
+    .filter-pill:not(.active):hover {
+      background-color: #334155 !important;
+    }
+
+    /* Compact DAG nodes */
+    .dag-node {
+      background-color: #1e293b !important;
+      border-color: #334155 !important;
+    }
+    .dag-node:hover {
+      border-color: #475569 !important;
+    }
+    .dag-node.active-node {
+      outline: 2px solid #0284c7 !important;
+      outline-offset: 1px !important;
+      box-shadow: 0 0 10px rgba(2, 132, 199, 0.45) !important;
+    }
+    .dag-node .bg-slate-100 {
+      background-color: #162032 !important;
+    }
+
+    /* ── 4-State Pipeline Color System (Green, Red, Orange, Grey) ── */
+    /* 1. Green: Passed at least once */
+    .stage-state-passed,
+    .badge-state-passed {
+      background-color: rgba(6, 78, 59, 0.9) !important;
+      border-color: #059669 !important;
+      color: #6ee7b7 !important;
+    }
+    .stage-state-passed:hover:not(:disabled) {
+      background-color: rgba(6, 95, 70, 1) !important;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.45) !important;
+    }
+    .dag-node.dag-state-passed {
+      border-color: rgba(5, 150, 105, 0.7) !important;
+      background-color: rgba(6, 78, 59, 0.2) !important;
+    }
+
+    /* 2. Red: Failed */
+    .stage-state-failed,
+    .badge-state-failed {
+      background-color: rgba(136, 19, 55, 0.9) !important;
+      border-color: #e11d48 !important;
+      color: #fda4af !important;
+    }
+    .stage-state-failed:hover:not(:disabled) {
+      background-color: rgba(159, 18, 57, 1) !important;
+      box-shadow: 0 0 8px rgba(244, 63, 94, 0.45) !important;
+    }
+    .dag-node.dag-state-failed {
+      border-color: rgba(225, 29, 72, 0.7) !important;
+      background-color: rgba(136, 19, 55, 0.2) !important;
+    }
+
+    /* 3. Orange: In Progress */
+    .stage-state-in_progress,
+    .badge-state-in_progress {
+      background-color: rgba(146, 64, 14, 0.95) !important;
+      border-color: #f59e0b !important;
+      color: #fef3c7 !important;
+      animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite !important;
+    }
+    .stage-state-in_progress:hover:not(:disabled) {
+      background-color: rgba(180, 83, 9, 1) !important;
+    }
+    .dag-node.dag-state-in_progress {
+      border-color: #f59e0b !important;
+      background-color: rgba(146, 64, 14, 0.25) !important;
+      animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite !important;
+    }
+
+    /* 4. Grey: Not Tried */
+    .stage-state-not_tried,
+    .badge-state-not_tried {
+      background-color: #1e293b !important;
+      border-color: #475569 !important;
+      color: #94a3b8 !important;
+    }
+    .stage-state-not_tried:hover:not(:disabled) {
+      background-color: #334155 !important;
+      color: #e2e8f0 !important;
+    }
+    .dag-node.dag-state-not_tried {
+      border-color: #334155 !important;
+      background-color: #1e293b !important;
+    }
+
+    /* Tabs — right panel run tabs */
+    .run-tab-btn {
+      background-color: #1e293b !important;
+      border: 1px solid #334155 !important;
+      color: #94a3b8 !important;
+      cursor: pointer;
+    }
+    .run-tab-btn:hover {
+      background-color: #334155 !important;
+      color: #e2e8f0 !important;
+    }
+    .run-tab-btn.active {
+      background-color: #0c2a3d !important;
+      border-color: #0284c7 !important;
+      color: #38bdf8 !important;
+      box-shadow: 0 1px 4px rgba(2, 132, 199, 0.3) !important;
+    }
+
+    /* Misc light utility patches */
+    .bg-slate-50\/40 { background-color: #162032 !important; }
+    .shadow-xs, .shadow-2xs { box-shadow: 0 1px 3px rgba(0,0,0,0.4) !important; }
+    .bg-white.border-slate-300 { border-color: #475569 !important; }
+
+    /* Job list items */
+    #jobs-list-container > div {
+      background-color: #1e293b;
+    }
+    #jobs-list-container .hover\:bg-slate-50:hover,
+    #jobs-list-container .hover\:bg-sky-50\/30:hover {
+      background-color: #162032 !important;
+    }
+
+    /* Redis monitor pill */
+    #redis-monitor-pill { background-color: #1e293b !important; border-color: #334155 !important; }
+
+    /* Mode buttons */
+    #btn-mode-dev, #btn-mode-prod {
+      background-color: #1e293b;
+      border-color: #475569;
+    }
+
+    /* Formatted JD styles in dark */
+    .jrd-formatted strong, .jrd-formatted b { color: #e2e8f0; }
+    .jrd-formatted h1,.jrd-formatted h2,.jrd-formatted h3,
+    .jrd-formatted h4,.jrd-formatted h5,.jrd-formatted h6 { color: #e2e8f0; }
+    .jrd-formatted a { color: #38bdf8; }
+
+    /* Animations */
+    .pulse-dot { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    /* Formatted Job Description */
+    .jrd-formatted p { margin: 0 0 0.75em 0; }
+    .jrd-formatted p:last-child { margin-bottom: 0; }
+    .jrd-formatted ul, .jrd-formatted ol { margin: 0 0 0.75em 0; padding-left: 1.25em; }
+    .jrd-formatted li { margin-bottom: 0.25em; }
+
+    /* Stage icon buttons */
+    .stage-icon-btn {
+      width: 22px; height: 22px; border-radius: 4px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 10px; line-height: 1; border-width: 1px; border-style: solid;
+      transition: all 0.15s ease-in-out; flex-shrink: 0; user-select: none;
+    }
+    .stage-icon-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+
+    /* Mobile: stack panes vertically when narrow */
+    @media (max-width: 767px) {
+      #app-workspace {
+        flex-direction: column !important;
+        overflow-y: auto !important;
+        height: auto !important;
+      }
+      #app-workspace > aside,
+      #app-workspace > main,
+      #app-workspace > section {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        max-height: 60vh;
+        border-right: none !important;
+        border-bottom: 1px solid #334155;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-200 h-screen w-screen overflow-hidden flex flex-col">
+
+  <!-- ================================================================= -->
+  <!-- TOP COMPACT COMMAND HEADER (44px)                                 -->
+  <!-- ================================================================= -->
+  <header class="h-11 bg-slate-800 border-b border-slate-700 px-3 flex justify-between items-center z-40 flex-shrink-0 shadow-[0_1px_3px_rgba(0,0,0,0.3)]">
+    <!-- Left Logo & Branding -->
+    <div class="flex items-center space-x-2.5">
+      <div class="w-7 h-7 rounded-md bg-sky-900/60 border border-sky-700 flex items-center justify-center text-sm shadow-xs">
+        🚀
+      </div>
+      <div>
+        <h1 class="text-xs font-bold tracking-tight text-slate-100 flex items-center gap-1.5">
+          Job Application Ecosystem
+          <span class="text-[9px] font-semibold px-1.5 py-0.2 rounded-full bg-emerald-900/60 text-emerald-400 border border-emerald-700">
+            Event-Driven &bull; 7 Agents
+          </span>
+        </h1>
+      </div>
+      <!-- Nav links to sub-pages -->
+      <div class="flex items-center gap-1.5 ml-2">
+        <a href="/templates" class="hidden md:inline-block px-2 py-0.5 rounded text-[10px] font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-700 transition border border-transparent hover:border-slate-600">✉️ Templates</a>
+        <a href="/profile" class="hidden md:inline-block px-2 py-0.5 rounded text-[10px] font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-700 transition border border-transparent hover:border-slate-600">👤 Profile</a>
+        <button onclick="openManualEnqueueModal()" class="px-2.5 py-0.5 rounded text-[10px] font-bold bg-sky-600 hover:bg-sky-500 text-white transition border border-sky-500 flex items-center gap-1 shadow-xs cursor-pointer" title="Manually enqueue a job into any middle stage or direct CDP apply">
+          <span>➕ Enqueue Job</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Middle Stats Summary Counters -->
+    <div class="hidden lg:flex items-center space-x-2 text-xs">
+      <div class="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-700 border border-slate-600">
+        <span class="text-slate-400 text-[10px]">Total:</span>
+        <span id="stat-total-jobs" class="font-mono font-bold text-slate-100 text-[11px]">-</span>
+      </div>
+      <div class="flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-900/40 border border-emerald-800">
+        <span class="text-emerald-400 text-[10px]">Fit YES:</span>
+        <span id="stat-approved-jobs" class="font-mono font-bold text-emerald-300 text-[11px]">-</span>
+      </div>
+      <div class="flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-900/40 border border-indigo-800">
+        <span class="text-indigo-400 text-[10px]">Tailored:</span>
+        <span id="stat-tailored-jobs" class="font-mono font-bold text-indigo-300 text-[11px]">-</span>
+      </div>
+      <div class="flex items-center gap-1 px-2 py-0.5 rounded bg-amber-900/40 border border-amber-800">
+        <span class="text-amber-400 text-[10px]">Outreach:</span>
+        <span id="stat-cold-jobs" class="font-mono font-bold text-amber-300 text-[11px]">-</span>
+      </div>
+      <div class="flex items-center gap-1 px-2 py-0.5 rounded bg-sky-900/40 border border-sky-800">
+        <span class="text-sky-400 text-[10px]">Applied/Review:</span>
+        <span id="stat-applied-jobs" class="font-mono font-bold text-sky-300 text-[11px]">-</span>
+      </div>
+    </div>
+
+    <!-- Right Header Controls -->
+    <div class="flex items-center space-x-2">
+      <!-- Live Redis Stream Status Pill -->
+      <div id="redis-monitor-pill" class="flex items-center gap-1.5 px-2 py-0.5 bg-slate-700 border border-slate-600 rounded text-[11px]" title="Upstash Redis Streams Event Bus">
+        <div class="flex items-center gap-1">
+          <span id="redis-ping-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-500 pulse-dot"></span>
+          <span class="text-slate-400 text-[10px]">Bus:</span>
+          <span id="redis-stream-len" class="font-mono font-bold text-slate-100 text-[11px]">-</span>
+        </div>
+        <span class="text-slate-600">|</span>
+        <div class="flex items-center gap-1">
+          <span class="text-slate-400 text-[10px]">DLQ:</span>
+          <span id="redis-dlq-len" class="font-mono font-bold text-slate-300 text-[11px]">0</span>
+        </div>
+        <button onclick="triggerReconcile()" id="btn-reconcile" class="ml-0.5 text-[9px] px-1.5 py-0.5 rounded bg-slate-600 hover:bg-slate-500 text-slate-100 font-bold border border-slate-500 cursor-pointer transition" title="Reconcile un-processed jobs into Redis Stream">
+          Reconcile
+        </button>
+      </div>
+
+      <!-- Global Pause All / Resume All -->
+      <div class="flex items-center bg-slate-700 border border-slate-600 rounded p-0.5 gap-1">
+        <button onclick="pauseAllJobs()" class="px-2 py-0.5 text-[10px] font-bold rounded bg-amber-700 hover:bg-amber-600 text-amber-100 border border-amber-600 transition flex items-center gap-1 cursor-pointer" title="Pause all active pipelines">
+          <span>⏸ Pause All</span>
+        </button>
+        <button onclick="resumeAllJobs()" class="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-800 hover:bg-emerald-700 text-emerald-100 border border-emerald-700 transition flex items-center gap-1 cursor-pointer" title="Resume all paused pipelines autonomously">
+          <span>▶ Resume All</span>
+        </button>
+      </div>
+
+      <!-- Global System Mode Switch -->
+      <div class="flex items-center bg-slate-700 border border-slate-600 rounded p-0.5">
+        <button id="btn-mode-dev" onclick="setMode('dev')" class="px-2 py-0.5 text-[10px] font-bold rounded transition bg-amber-600 text-white border border-amber-500 cursor-pointer">
+          DEV (Review)
+        </button>
+        <button id="btn-mode-prod" onclick="setMode('prod')" class="px-2 py-0.5 text-[10px] font-semibold text-slate-400 hover:text-slate-100 rounded transition cursor-pointer">
+          PROD (Live)
+        </button>
+      </div>
+
+      <button onclick="loadAllJobs(true)" class="px-2.5 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold text-slate-200 border border-slate-600 transition flex items-center gap-1.5 cursor-pointer" title="Reload all jobs and live status">
+        <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+        <span class="hidden sm:inline">Refresh</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================================================================= -->
+  <!-- 3-SECTION VERTICALLY SPLIT MAIN WORKSPACE                         -->
+  <!-- ================================================================= -->
+  <div id="app-workspace" class="flex-1 flex flex-row h-[calc(100vh-44px)] w-full overflow-hidden">
+
+    <!-- =============================================================== -->
+    <!-- SECTION 1 (LEFT PANE): MASTER JOBS STREAM & ACTIONABLE CHAINS   -->
+    <!-- =============================================================== -->
+    <aside class="w-[390px] lg:w-[420px] xl:w-[450px] flex-shrink-0 flex flex-col h-full bg-white border-r border-slate-200">
+      
+      <!-- Section Header: Search & Filters -->
+      <div class="p-2 border-b border-slate-200 space-y-1.5 bg-slate-50/50 flex-shrink-0">
+        <!-- Search bar -->
+        <div class="relative">
+          <input 
+            type="text" 
+            id="job-search-input" 
+            oninput="applyJobFilters()" 
+            placeholder="Search company, title, keywords..." 
+            class="w-full bg-white border border-slate-300 rounded-md pl-7 pr-7 py-1 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition shadow-2xs"
+          />
+          <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+          <button onclick="clearSearch()" id="btn-clear-search" class="hidden absolute right-2 top-1.5 text-slate-400 hover:text-slate-700 text-xs cursor-pointer">&times;</button>
+        </div>
+
+        <!-- Filter Pill Chips (Unified Lifecycle + Decisions) -->
+        <div class="flex items-center gap-1.5 overflow-x-auto text-[10px] pb-0.5">
+          <button onclick="setFilter('all')" id="filter-all" class="filter-pill active px-2.5 py-0.5 rounded-full bg-sky-600 text-white font-bold border border-sky-700 whitespace-nowrap transition cursor-pointer shadow-xs">All (<span id="count-all">0</span>)</button>
+          <button onclick="setFilter('paused')" id="filter-paused" class="filter-pill px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 font-semibold whitespace-nowrap transition cursor-pointer shadow-2xs">Paused (<span id="count-paused">0</span>)</button>
+          <button onclick="setFilter('processing')" id="filter-processing" class="filter-pill px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 font-semibold whitespace-nowrap transition cursor-pointer shadow-2xs">Processing (<span id="count-processing">0</span>)</button>
+          <button onclick="setFilter('complete')" id="filter-complete" class="filter-pill px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 font-semibold whitespace-nowrap transition cursor-pointer shadow-2xs">Complete (<span id="count-complete">0</span>)</button>
+          <button onclick="setFilter('errored')" id="filter-errored" class="filter-pill px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 font-semibold whitespace-nowrap transition cursor-pointer shadow-2xs">Errored (<span id="count-errored">0</span>)</button>
+          <button onclick="setFilter('fit_yes')" id="filter-fit_yes" class="filter-pill px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 font-semibold whitespace-nowrap transition cursor-pointer shadow-2xs">Fit YES (<span id="count-fit-yes">0</span>)</button>
+          <button onclick="setFilter('applied')" id="filter-applied" class="filter-pill px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 font-semibold whitespace-nowrap transition cursor-pointer shadow-2xs">Applied (<span id="count-applied">0</span>)</button>
+        </div>
+
+        <!-- Subheader: Sort & Count -->
+        <div class="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
+          <span id="jobs-showing-count">Showing 0 jobs</span>
+          <div class="flex items-center gap-1">
+            <span>Sort:</span>
+            <select id="jobs-sort-select" onchange="applyJobFilters()" class="bg-white border border-slate-300 text-slate-700 text-[10px] rounded px-1.5 py-0.5 focus:outline-none focus:border-sky-500 shadow-2xs cursor-pointer">
+              <option value="recent">Most Recent</option>
+              <option value="company">Company (A-Z)</option>
+              <option value="tier">Company Tier</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Jobs List Scrollable Container: Flush Edge-to-Edge List -->
+      <div id="jobs-list-container" class="flex-1 overflow-y-auto p-0 m-0 bg-white divide-y divide-slate-200">
+        <div class="p-8 text-center text-slate-400 text-xs">Loading jobs stream...</div>
+      </div>
+    </aside>
+
+    <!-- =============================================================== -->
+    <!-- SECTION 2 (MIDDLE PANE): SELECTED JOB & VERTICAL STAGE DAG     -->
+    <!-- =============================================================== -->
+    <main class="w-[400px] lg:w-[440px] xl:w-[470px] flex-shrink-0 flex flex-col h-full bg-white border-r border-slate-200">
+      
+      <!-- Selected Job Overview Header Card -->
+      <div id="middle-job-header" class="p-3 border-b border-slate-200 bg-white flex-shrink-0 space-y-2">
+        <!-- Top row: Company & Title -->
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3 overflow-hidden">
+            <div id="job-detail-logo" class="w-12 h-12 rounded-lg bg-white border border-slate-300 flex items-center justify-center font-bold text-sky-700 overflow-hidden text-base flex-shrink-0 shadow-xs p-1">
+              🏢
+            </div>
+            <div class="overflow-hidden">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span id="job-detail-company" class="font-bold text-slate-900 text-sm truncate">Select a job</span>
+                <span id="job-detail-tier-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300">Tier -</span>
+                <span id="job-detail-status-badge" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300">STATUS</span>
+              </div>
+              <h2 id="job-detail-title" class="text-xs font-bold text-slate-800 leading-tight truncate mt-0.5">Click any job on the left to inspect</h2>
+            </div>
+          </div>
+          <!-- External links -->
+          <div class="flex items-center gap-1 flex-shrink-0">
+            <a id="job-detail-apply-link" href="#" target="_blank" class="p-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 transition border border-slate-300 shadow-2xs cursor-pointer" title="Open Job Portal URL">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+            </a>
+          </div>
+        </div>
+
+        <!-- Quick metadata tags -->
+        <div class="flex items-center gap-1.5 flex-wrap text-[10px] text-slate-500">
+          <span id="job-detail-location" class="flex items-center gap-1">📍 Remote</span>
+          <span class="text-slate-300">&bull;</span>
+          <span id="job-detail-yoe" class="flex items-center gap-1">⏱️ 0-2 YoE</span>
+          <span class="text-slate-300">&bull;</span>
+          <span id="job-detail-workplace" class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 font-medium">Full-time</span>
+        </div>
+
+        <!-- Job Cascade Trigger Buttons Toolbar -->
+        <div class="pt-0.5 flex items-center gap-2">
+          <button onclick="togglePauseCurrentJob()" id="btn-pause-resume-current" class="px-3 py-1 rounded-md bg-amber-500 hover:bg-amber-600 text-white border border-amber-600 text-xs font-bold transition flex items-center justify-center gap-1 shadow-xs cursor-pointer" title="Toggle Pause / Resume for this job">
+            <span id="btn-pause-resume-label">⏸ Pause Pipeline</span>
+          </button>
+          <button onclick="triggerCascadeCurrentJob()" id="btn-cascade-current" class="flex-1 px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs border border-emerald-700 transition flex items-center justify-center gap-1 cursor-pointer" title="Run full autonomous cascade across remaining stages">
+            <span>⚡ Run Cascade</span>
+          </button>
+          <button onclick="triggerForceApplyCurrentJob()" id="btn-force-apply-current" class="px-3 py-1 rounded-md bg-sky-600 hover:bg-sky-700 text-white border border-sky-700 text-xs font-bold transition flex items-center justify-center gap-1 shadow-xs cursor-pointer" title="Enqueue CDP application run">
+            <span>▶ CDP Apply</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Pipeline Execution DAG Flowchart Section -->
+      <div class="flex-1 overflow-y-auto p-3 flex flex-col items-center relative bg-slate-50/40">
+        <div class="w-full flex items-center justify-between mb-2.5 px-0.5">
+          <span class="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
+            <span>📊 Pipeline Execution DAG</span>
+            <span class="text-[9px] font-normal text-slate-400">(Click node to inspect)</span>
+          </span>
+          <div class="flex items-center gap-2 text-[9px] text-slate-500">
+            <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Done</span>
+            <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>Active</span>
+            <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Error</span>
+            <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>Pending</span>
+          </div>
+        </div>
+
+        <!-- DAG Nodes Container -->
+        <div class="w-full space-y-1 flex flex-col items-center">
+          
+          <!-- Node 1: JD Scrape -->
+          <div onclick="selectStageNode('scrape')" id="node-scrape" class="dag-node w-full bg-white border border-slate-200 rounded-lg p-2.5 cursor-pointer hover:border-slate-300 transition relative flex items-center justify-between shadow-2xs">
+            <div class="flex items-center gap-2.5">
+              <div class="w-7 h-7 rounded bg-slate-100 border border-slate-200 flex items-center justify-center text-xs">
+                📄
+              </div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-bold text-slate-800">1. JD Scrape</span>
+                  <span id="node-scrape-badge" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200">PENDING</span>
+                </div>
+                <p id="node-scrape-sub" class="text-[10px] text-slate-500 mt-0.2">Awaiting JD scraping pass</p>
+              </div>
+            </div>
+            <div class="dag-node-indicator opacity-0 text-sky-600 font-bold text-sm">&rsaquo;</div>
+          </div>
+
+          <!-- Connecting Line 1 -> 2 -->
+          <div class="w-0.5 h-3 bg-slate-300 relative"></div>
+
+          <!-- Node 2: AI Fit Filter -->
+          <div onclick="selectStageNode('filter')" id="node-filter" class="dag-node w-full bg-white border border-slate-200 rounded-lg p-2.5 cursor-pointer hover:border-slate-300 transition relative flex items-center justify-between shadow-2xs">
+            <div class="flex items-center gap-2.5">
+              <div class="w-7 h-7 rounded bg-slate-100 border border-slate-200 flex items-center justify-center text-xs">
+                🎯
+              </div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-bold text-slate-800">2. AI Fit Filter</span>
+                  <span id="node-filter-badge" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200">PENDING</span>
+                </div>
+                <p id="node-filter-sub" class="text-[10px] text-slate-500 mt-0.2">AI suitability analysis</p>
+              </div>
+            </div>
+            <div class="dag-node-indicator opacity-0 text-sky-600 font-bold text-sm">&rsaquo;</div>
+          </div>
+
+          <!-- Connecting Split Line 2 -> 3 and 2 -> 4 -->
+          <div class="w-0.5 h-3 bg-slate-300 relative"></div>
+
+          <!-- Parallel Stages Row: Enrichment + Resume Tailoring -->
+          <div class="w-full grid grid-cols-2 gap-2">
+            <!-- Node 3: Enrichment -->
+            <div onclick="selectStageNode('enrichment')" id="node-enrichment" class="dag-node bg-white border border-slate-200 rounded-lg p-2.5 cursor-pointer hover:border-slate-300 transition flex flex-col justify-between shadow-2xs">
+              <div>
+                <div class="w-6 h-6 rounded bg-slate-100 border border-slate-200 flex items-center justify-center text-xs mb-1">
+                  👥
+                </div>
+                <span class="text-xs font-bold text-slate-800 block">3. Recruiter Scout</span>
+                <span id="node-enrich-badge" class="inline-block text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200 mt-0.5">PENDING</span>
+              </div>
+              <p id="node-enrich-sub" class="text-[9px] text-slate-500 mt-1.5">0 recruiters</p>
+            </div>
+
+            <!-- Node 4: Resume Tailor -->
+            <div onclick="selectStageNode('resume')" id="node-resume" class="dag-node bg-white border border-slate-200 rounded-lg p-2.5 cursor-pointer hover:border-slate-300 transition flex flex-col justify-between shadow-2xs">
+              <div>
+                <div class="w-6 h-6 rounded bg-slate-100 border border-slate-200 flex items-center justify-center text-xs mb-1">
+                  📝
+                </div>
+                <span class="text-xs font-bold text-slate-800 block">4. Resume Tailor</span>
+                <span id="node-resume-badge" class="inline-block text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200 mt-0.5">PENDING</span>
+              </div>
+              <p id="node-resume-sub" class="text-[9px] text-slate-500 mt-1.5">ATS Customization</p>
+            </div>
+          </div>
+
+          <!-- Connecting Lines down to 5 and 6 -->
+          <div class="w-0.5 h-3 bg-slate-300 relative"></div>
+
+          <!-- Node 5: Cold Outreach -->
+          <div onclick="selectStageNode('cold_mail')" id="node-cold_mail" class="dag-node w-full bg-white border border-slate-200 rounded-lg p-2.5 cursor-pointer hover:border-slate-300 transition relative flex items-center justify-between shadow-2xs">
+            <div class="flex items-center gap-2.5">
+              <div class="w-7 h-7 rounded bg-slate-100 border border-slate-200 flex items-center justify-center text-xs">
+                ✉️
+              </div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-bold text-slate-800">5. Cold Outreach Mail</span>
+                  <span id="node-cold-badge" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200">PENDING</span>
+                </div>
+                <p id="node-cold-sub" class="text-[10px] text-slate-500 mt-0.2">Personalized Gmail draft</p>
+              </div>
+            </div>
+            <div class="dag-node-indicator opacity-0 text-sky-600 font-bold text-sm">&rsaquo;</div>
+          </div>
+
+          <!-- Connecting Line 5 -> 6 -->
+          <div class="w-0.5 h-3 bg-slate-300 relative"></div>
+
+          <!-- Node 6: Application Execution -->
+          <div onclick="selectStageNode('application')" id="node-application" class="dag-node w-full bg-white border border-slate-200 rounded-lg p-2.5 cursor-pointer hover:border-slate-300 transition relative flex items-center justify-between shadow-2xs">
+            <div class="flex items-center gap-2.5">
+              <div class="w-7 h-7 rounded bg-slate-100 border border-slate-200 flex items-center justify-center text-xs">
+                🤖
+              </div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-bold text-slate-800">6. Browser Apply</span>
+                  <span id="node-app-badge" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200">PENDING</span>
+                </div>
+                <p id="node-app-sub" class="text-[10px] text-slate-500 mt-0.2">Autonomous CDP Playwright</p>
+              </div>
+            </div>
+            <div class="dag-node-indicator opacity-0 text-sky-600 font-bold text-sm">&rsaquo;</div>
+          </div>
+
+        </div>
+      </div>
+    </main>
+
+    <!-- =============================================================== -->
+    <!-- SECTION 3 (RIGHT PANE): STAGE TELEMETRY & RAW JSON DEBUGGER    -->
+    <!-- =============================================================== -->
+    <section class="flex-1 min-w-[380px] flex flex-col h-full bg-white overflow-hidden">
+      
+      <!-- Top Inspector Mode Switcher: Stage Telemetry vs Raw DB & Redis Debugger -->
+      <div class="px-3 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between flex-shrink-0">
+        <div class="flex items-center gap-1.5 bg-slate-200/90 p-1 rounded-md border border-slate-300">
+          <button onclick="setInspectorMode('stage')" id="tab-mode-stage" class="px-3 py-1 text-xs font-bold rounded transition bg-sky-600 text-white shadow-xs border border-sky-700 cursor-pointer">
+            📊 Stage Telemetry
+          </button>
+          <button onclick="setInspectorMode('debug')" id="tab-mode-debug" class="px-3 py-1 text-xs font-semibold rounded transition text-slate-700 hover:text-slate-950 hover:bg-white/60 cursor-pointer">
+            🔍 Raw DB & Redis JSON
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button onclick="copyCurrentInspectorContent()" id="btn-copy-inspector" class="px-2.5 py-1 text-xs font-bold rounded bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 shadow-2xs transition flex items-center gap-1.5 cursor-pointer" title="Copy raw JSON / text to clipboard">
+            📋 Copy JSON
+          </button>
+        </div>
+      </div>
+
+      <!-- VIEW 1: STAGE TELEMETRY CONTAINER -->
+      <div id="inspector-view-stage" class="flex-1 flex flex-col h-[calc(100%-41px)] overflow-hidden">
+        <!-- Stage Inspector Header & Dynamic Multi-Run Tabs Bar -->
+        <div class="p-3 border-b border-slate-200 bg-white flex flex-col gap-2 flex-shrink-0">
+          <!-- Stage Title & Overall Status -->
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span id="stage-inspector-icon" class="text-lg">🤖</span>
+              <div>
+                <h2 id="stage-inspector-title" class="text-xs font-bold text-slate-900 leading-tight">CDP Browser Application</h2>
+                <span id="stage-inspector-desc" class="text-[10px] text-slate-500">Autonomous application execution and form completion</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span id="stage-inspector-job-status" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                JOB: PAUSED
+              </span>
+              <span id="stage-inspector-status-pill" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                READY_FOR_REVIEW
+              </span>
+            </div>
+          </div>
+
+          <!-- MULTI-RUN SELECTOR TABS -->
+          <div class="flex items-center justify-between border-t border-slate-100 pt-2">
+            <div class="flex items-center gap-1 overflow-x-auto text-xs" id="stage-runs-tabs-container">
+              <!-- Rendered by JS -->
+              <button class="run-tab-btn active px-2.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300 font-semibold text-[11px]">
+                Run 1
+              </button>
+            </div>
+            <!-- Trigger Re-run Stage Button -->
+            <div id="stage-header-actions" class="flex-shrink-0 ml-1">
+              <!-- Action button -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Stage Run Content (Scrollable) -->
+        <div id="stage-inspector-body" class="flex-1 overflow-y-auto p-3.5 space-y-3.5 text-xs leading-relaxed bg-slate-50/30">
+          <div class="p-8 text-center text-slate-400">Select a stage node to inspect runs and artifacts.</div>
+        </div>
+      </div>
+
+      <!-- VIEW 2: RAW DB & REDIS DEBUGGER CONTAINER (Minimal Light Theme) -->
+      <div id="inspector-view-debug" class="hidden flex-1 flex flex-col h-[calc(100%-41px)] overflow-hidden bg-slate-50 text-slate-800">
+        <!-- Sub-table Selector Bar -->
+        <div class="p-2 border-b border-slate-200 bg-white flex items-center justify-between flex-shrink-0">
+          <div class="flex items-center gap-1 overflow-x-auto text-[10px]">
+            <button onclick="setRawTable('all')" id="subtab-raw-all" class="raw-tab active px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-300 font-semibold cursor-pointer shadow-2xs">All Tables</button>
+            <button onclick="setRawTable('job_postings')" id="subtab-raw-job_postings" class="raw-tab px-2 py-0.5 rounded bg-white text-slate-600 hover:bg-slate-50 border border-slate-200 cursor-pointer">job_postings</button>
+            <button onclick="setRawTable('tasks')" id="subtab-raw-tasks" class="raw-tab px-2 py-0.5 rounded bg-white text-slate-600 hover:bg-slate-50 border border-slate-200 cursor-pointer">tasks</button>
+            <button onclick="setRawTable('task_queue')" id="subtab-raw-task_queue" class="raw-tab px-2 py-0.5 rounded bg-white text-slate-600 hover:bg-slate-50 border border-slate-200 cursor-pointer">task_queue</button>
+            <button onclick="setRawTable('tailored_resumes')" id="subtab-raw-tailored_resumes" class="raw-tab px-2 py-0.5 rounded bg-white text-slate-600 hover:bg-slate-50 border border-slate-200 cursor-pointer">tailored_resumes</button>
+            <button onclick="setRawTable('cold_email_drafts')" id="subtab-raw-cold_email_drafts" class="raw-tab px-2 py-0.5 rounded bg-white text-slate-600 hover:bg-slate-50 border border-slate-200 cursor-pointer">cold_email_drafts</button>
+            <button onclick="setRawTable('redis_state')" id="subtab-raw-redis_state" class="raw-tab px-2 py-0.5 rounded bg-white text-slate-600 hover:bg-slate-50 border border-slate-200 cursor-pointer">redis_state</button>
+          </div>
+          <button onclick="fetchRawDbData(true)" class="text-[10px] px-1.5 py-0.5 rounded bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-medium cursor-pointer shadow-2xs" title="Refresh raw DB records">
+            🔄 Fetch Live
+          </button>
+        </div>
+
+        <!-- Raw JSON Viewer Area -->
+        <div class="flex-1 overflow-y-auto p-2.5">
+          <div class="bg-white border border-slate-200 rounded-lg p-3 font-mono text-[11px] leading-relaxed shadow-xs">
+            <pre id="raw-json-output" class="text-slate-800 whitespace-pre-wrap selection:bg-sky-500 selection:text-white">Loading raw database records...</pre>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- HIGH-RES SCREENSHOT LIGHTBOX MODAL                                -->
+  <!-- ================================================================= -->
+  <div id="screenshot-lightbox" onclick="closeScreenshotLightbox()" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md hidden flex items-center justify-center p-4">
+    <div class="relative max-w-5xl max-h-[90vh] flex flex-col items-center" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between w-full mb-2 text-slate-200">
+        <span id="lightbox-caption" class="font-bold text-xs">Application Review Page Screenshot</span>
+        <button onclick="closeScreenshotLightbox()" class="text-slate-400 hover:text-white text-xl font-bold p-1 leading-none cursor-pointer">&times;</button>
+      </div>
+      <img id="lightbox-img" src="" alt="Screenshot" class="max-w-full max-h-[82vh] rounded border border-slate-700 shadow-2xl object-contain bg-slate-950" />
+    </div>
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- MANUAL ENQUEUE / MIDDLE-STAGE INGESTION MODAL                     -->
+  <!-- ================================================================= -->
+  <div id="manual-enqueue-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="relative w-full max-w-xl bg-slate-800 border border-slate-700 rounded-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh]" onclick="event.stopPropagation()">
+      <!-- Modal Header -->
+      <div class="px-4 py-3 border-b border-slate-700 bg-slate-800/90 flex items-center justify-between flex-shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="text-base">🚀</span>
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-100">Manual Job Enqueue &amp; Middle-Stage Ingestion</h3>
+            <p class="text-[10px] text-slate-400">Inject external jobs or jump directly to any downstream pipeline agent</p>
+          </div>
+        </div>
+        <button onclick="closeManualEnqueueModal()" class="text-slate-400 hover:text-white text-lg font-bold p-1 leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <!-- Tab Switcher -->
+      <div class="flex border-b border-slate-700 bg-slate-900/60 px-4 pt-2 gap-2 text-xs flex-shrink-0">
+        <button id="tab-btn-ingest" onclick="switchEnqueueTab('ingest')" class="px-3 py-1.5 font-bold rounded-t text-sky-300 border-b-2 border-sky-400 bg-slate-800 cursor-pointer">
+          📥 Ingest / Target Stage
+        </button>
+        <button id="tab-btn-direct" onclick="switchEnqueueTab('direct')" class="px-3 py-1.5 font-semibold rounded-t text-slate-400 hover:text-slate-200 cursor-pointer">
+          ⚡ Direct CDP Application Task
+        </button>
+      </div>
+
+      <!-- Tab Content 1: Ingest & Target Stage -->
+      <div id="tab-content-ingest" class="p-4 space-y-3 overflow-y-auto flex-1 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Company Name <span class="text-rose-400">*</span></label>
+            <input type="text" id="enqueue-company" placeholder="e.g. Stripe, OpenAI" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-medium" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Job Title <span class="text-rose-400">*</span></label>
+            <input type="text" id="enqueue-title" placeholder="e.g. Software Engineer" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-medium" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Apply URL</label>
+            <input type="text" id="enqueue-apply-url" placeholder="https://..." class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-mono text-[11px]" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Location</label>
+            <input type="text" id="enqueue-location" placeholder="e.g. Remote, Bengaluru, San Francisco" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Job Description (JD Text or Markdown)</label>
+          <textarea id="enqueue-jd" rows="4" placeholder="Paste full job description requirements here..." class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-mono text-[11px] leading-relaxed"></textarea>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 items-end pt-1 border-t border-slate-700">
+          <div>
+            <label class="block text-[10px] font-bold text-sky-300 uppercase tracking-wider mb-1">Target Pipeline Stage</label>
+            <select id="enqueue-target-stage" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-sky-500 font-semibold">
+              <option value="ingest">1. Ingest Only (Raw Record)</option>
+              <option value="filter" selected>2. Run 0-2 YoE AI Filter</option>
+              <option value="enrichment">3. Run Recruiter Scout &amp; Email Hunter</option>
+              <option value="resume">4. Run ATS Resume Tailor</option>
+              <option value="cold_mail">5. Draft Personalized Cold Mail</option>
+              <option value="application">6. Queue CDP Browser Application</option>
+              <option value="cascade">⚡ Autonomous Full Cascade</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2 pb-1.5">
+            <input type="checkbox" id="enqueue-run-now" checked class="w-4 h-4 rounded text-sky-600 bg-slate-900 border-slate-700 focus:ring-0 cursor-pointer" />
+            <label for="enqueue-run-now" class="text-xs text-slate-300 cursor-pointer">Execute stage immediately</label>
+          </div>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2 border-t border-slate-700">
+          <button onclick="closeManualEnqueueModal()" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs font-semibold">Cancel</button>
+          <button onclick="submitManualJob()" class="px-4 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold border border-sky-500 shadow-md">Create &amp; Enqueue Job</button>
+        </div>
+      </div>
+
+      <!-- Tab Content 2: Direct CDP Apply Task -->
+      <div id="tab-content-direct" class="p-4 space-y-3 overflow-y-auto flex-1 text-xs hidden">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Application Portal URL <span class="text-rose-400">*</span></label>
+          <input type="text" id="direct-portal-url" placeholder="https://boards.greenhouse.io/... or https://jobs.lever.co/..." class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-mono text-[11px]" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Company Name <span class="text-rose-400">*</span></label>
+            <input type="text" id="direct-company" placeholder="e.g. Acme Labs" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-medium" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Job Title</label>
+            <input type="text" id="direct-title" placeholder="e.g. Backend Engineer" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-medium" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Custom Resume PDF URL / Storage Path (Optional)</label>
+          <input type="text" id="direct-resume-url" placeholder="https://... or C:\resumes\my_resume.pdf" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-mono text-[11px]" />
+          <span class="text-[10px] text-slate-500">Leave blank to use default Master Resume from profile.</span>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Execution Mode</label>
+          <select id="direct-mode" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-sky-500 font-semibold">
+            <option value="review">DEV (Review Mode) — Fill application and pause at final review screen</option>
+            <option value="auto_submit">PROD (Auto Submit) — Fill and complete submission</option>
+          </select>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2 border-t border-slate-700">
+          <button onclick="closeManualEnqueueModal()" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs font-semibold">Cancel</button>
+          <button onclick="submitDirectApply()" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold border border-emerald-500 shadow-md">⚡ Enqueue CDP Apply Task</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- OVERRIDE FILTER DECISION MODAL                                    -->
+  <!-- ================================================================= -->
+  <div id="override-filter-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="relative w-full max-w-md bg-slate-800 border border-slate-700 rounded-lg shadow-2xl p-4 space-y-3" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-100 flex items-center gap-1.5">
+          <span>🎯</span> Override AI Filter Decision
+        </h3>
+        <button onclick="closeOverrideFilterModal()" class="text-slate-400 hover:text-white text-lg font-bold p-1 leading-none cursor-pointer">&times;</button>
+      </div>
+      <input type="hidden" id="override-filter-job-id" />
+      <div>
+        <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Decision</label>
+        <div class="flex gap-4">
+          <label class="flex items-center gap-1.5 text-xs text-emerald-300 cursor-pointer">
+            <input type="radio" name="override-decision" value="YES" checked class="text-emerald-500" />
+            <span>YES (Approved / Fit)</span>
+          </label>
+          <label class="flex items-center gap-1.5 text-xs text-rose-300 cursor-pointer">
+            <input type="radio" name="override-decision" value="NO" class="text-rose-500" />
+            <span>NO (Rejected / Unfit)</span>
+          </label>
+        </div>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Matched Tier</label>
+        <select id="override-tier" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-sky-500 font-semibold">
+          <option value="Tier 1 (High Priority)">Tier 1 (High Priority)</option>
+          <option value="Tier 2 (Good Match)" selected>Tier 2 (Good Match)</option>
+          <option value="Tier 3 (Standard)">Tier 3 (Standard)</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Reason / Notes</label>
+        <input type="text" id="override-reason" placeholder="Manual override by user" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-medium" />
+      </div>
+      <div class="pt-2 flex justify-end gap-2 border-t border-slate-700">
+        <button onclick="closeOverrideFilterModal()" class="px-3 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs font-semibold">Cancel</button>
+        <button onclick="submitFilterOverride()" class="px-3 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold border border-amber-500 shadow">Save Override</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- MANUAL CONTACT ENTRY MODAL                                        -->
+  <!-- ================================================================= -->
+  <div id="manual-contact-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="relative w-full max-w-md bg-slate-800 border border-slate-700 rounded-lg shadow-2xl p-4 space-y-3" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-100 flex items-center gap-1.5">
+          <span>👥</span> Manually Add Recruiter Contact
+        </h3>
+        <button onclick="closeManualContactModal()" class="text-slate-400 hover:text-white text-lg font-bold p-1 leading-none cursor-pointer">&times;</button>
+      </div>
+      <input type="hidden" id="manual-contact-job-id" />
+      <div>
+        <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Recruiter Name <span class="text-rose-400">*</span></label>
+        <input type="text" id="manual-contact-name" placeholder="e.g. Sarah Connor" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-medium" />
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Email Address</label>
+        <input type="email" id="manual-contact-email" placeholder="sarah@company.com" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-mono text-[11px]" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Role / Title</label>
+          <input type="text" id="manual-contact-role" placeholder="Technical Recruiter" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">LinkedIn URL</label>
+          <input type="text" id="manual-contact-linkedin" placeholder="https://linkedin.com/in/..." class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-mono text-[11px]" />
+        </div>
+      </div>
+      <div class="pt-2 flex justify-end gap-2 border-t border-slate-700">
+        <button onclick="closeManualContactModal()" class="px-3 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs font-semibold">Cancel</button>
+        <button onclick="submitManualContact()" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold border border-emerald-500 shadow">Add Contact</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- ATTACH RESUME PDF MODAL                                           -->
+  <!-- ================================================================= -->
+  <div id="attach-resume-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="relative w-full max-w-md bg-slate-800 border border-slate-700 rounded-lg shadow-2xl p-4 space-y-3" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-100 flex items-center gap-1.5">
+          <span>📎</span> Attach Custom Resume PDF
+        </h3>
+        <button onclick="closeAttachResumeModal()" class="text-slate-400 hover:text-white text-lg font-bold p-1 leading-none cursor-pointer">&times;</button>
+      </div>
+      <input type="hidden" id="attach-resume-job-id" />
+      <div>
+        <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Resume PDF URL or Local Path <span class="text-rose-400">*</span></label>
+        <input type="text" id="attach-resume-url" placeholder="https://.../resume.pdf or file:///..." class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-mono text-[11px]" />
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1">Customization Summary / Notes</label>
+        <input type="text" id="attach-resume-notes" placeholder="e.g. Manually tailored for Distributed Systems" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500" />
+      </div>
+      <div class="pt-2 flex justify-end gap-2 border-t border-slate-700">
+        <button onclick="closeAttachResumeModal()" class="px-3 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs font-semibold">Cancel</button>
+        <button onclick="submitAttachResume()" class="px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold border border-indigo-500 shadow">Attach Resume</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-3 right-3 z-50 flex flex-col gap-1.5 pointer-events-none"></div>
+
+  <!-- ================================================================= -->
+  <!-- DASHBOARD CONTROLLER SCRIPT                                       -->
+  <!-- ================================================================= -->
+  <script>
+    // Global State
+    let allJobs = [];
+    let currentFilter = 'all';
+    let selectedJobId = null;
+    let selectedStageKey = 'application';
+    let selectedRunIndex = 0;
+    let currentJobTelemetry = null;
+    let currentRawDbData = null;
+    let activeInspectorMode = 'stage'; // 'stage' or 'debug'
+    let activeRawTable = 'all';
+    let globalMode = 'dev';
+    const inFlightStageActions = new Set();
+
+    // Initialize Dashboard
+    async function initDashboard() {
+      await fetchGlobalMode();
+      await fetchRedisStats();
+      await loadAllJobs(true);
+
+      // Auto-poll redis stats every 8s
+      setInterval(fetchRedisStats, 8000);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initDashboard);
+    } else {
+      initDashboard();
+    }
+
+    // -----------------------------------------------------------------
+    // MODE SWITCHER (DEV vs PROD)
+    // -----------------------------------------------------------------
+    async function fetchGlobalMode() {
+      try {
+        const res = await fetch('/api/mode');
+        const data = await res.json();
+        globalMode = data.mode || 'dev';
+        updateModeUI();
+      } catch (e) {
+        console.debug("Error fetching system mode:", e);
+      }
+    }
+
+    async function setMode(mode) {
+      try {
+        const res = await fetch('/api/mode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode })
+        });
+        const data = await res.json();
+        globalMode = data.mode || mode;
+        updateModeUI();
+        showToast(`System switched to ${globalMode.toUpperCase()} mode.`, 'info');
+      } catch (e) {
+        showToast(`Failed to update mode: ${e}`, 'error');
+      }
+    }
+
+    function updateModeUI() {
+      const devBtn = document.getElementById('btn-mode-dev');
+      const prodBtn = document.getElementById('btn-mode-prod');
+      if (globalMode === 'dev') {
+        devBtn.className = 'px-2 py-0.5 text-[10px] font-bold rounded transition bg-amber-500 text-white shadow-xs border border-amber-600 cursor-pointer';
+        prodBtn.className = 'px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:text-slate-950 rounded transition cursor-pointer';
+      } else {
+        devBtn.className = 'px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:text-slate-950 rounded transition cursor-pointer';
+        prodBtn.className = 'px-2 py-0.5 text-[10px] font-bold rounded transition bg-emerald-600 text-white shadow-xs border border-emerald-700 cursor-pointer';
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // REDIS EVENT BUS & RECONCILE
+    // -----------------------------------------------------------------
+    async function fetchRedisStats() {
+      try {
+        const res = await fetch('/api/redis/queue-stats');
+        const data = await res.json();
+        document.getElementById('redis-stream-len').textContent = data.stream_length ?? '-';
+        document.getElementById('redis-dlq-len').textContent = data.dlq_length ?? '0';
+        const pingDot = document.getElementById('redis-ping-dot');
+        pingDot.className = data.healthy ? 'w-1.5 h-1.5 rounded-full bg-emerald-500 pulse-dot' : 'w-1.5 h-1.5 rounded-full bg-rose-500';
+      } catch (e) {
+        console.debug("Redis stats error:", e);
+      }
+    }
+
+    async function triggerReconcile() {
+      const btn = document.getElementById('btn-reconcile');
+      btn.textContent = '...';
+      try {
+        const res = await fetch('/api/redis/reconcile', { method: 'POST' });
+        const data = await res.json();
+        showToast(`Pipeline reconciled: ${JSON.stringify(data.reconciled || data)}`, 'success');
+        await loadAllJobs(false);
+      } catch (e) {
+        showToast(`Reconcile error: ${e}`, 'error');
+      } finally {
+        btn.textContent = 'Reconcile';
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // JOBS STREAM LOADING & FILTERING
+    // -----------------------------------------------------------------
+    async function loadAllJobs(autoSelectFirst = true) {
+      try {
+        const res = await fetch('/api/jobs?limit=100');
+        allJobs = await res.json();
+        updateTopCounters();
+        applyJobFilters();
+
+        if (selectedJobId && allJobs.some(j => j.id === selectedJobId)) {
+          selectJob(selectedJobId);
+        } else if (autoSelectFirst && allJobs.length > 0) {
+          selectJob(allJobs[0].id);
+        }
+      } catch (e) {
+        console.error("Error loading jobs:", e);
+        document.getElementById('jobs-list-container').innerHTML = `
+          <div class="p-4 text-center text-rose-600 text-xs">Failed to load jobs stream: ${e}</div>
+        `;
+      }
+    }
+
+    function updateTopCounters() {
+      const total = allJobs.length;
+      const processing = allJobs.filter(j => (j.pipeline_status || j.status) === 'PROCESSING').length;
+      const paused = allJobs.filter(j => (j.pipeline_status || j.status) === 'PAUSED').length;
+      const errored = allJobs.filter(j => (j.pipeline_status || j.status) === 'ERRORED').length;
+      const complete = allJobs.filter(j => (j.pipeline_status || j.status) === 'COMPLETE').length;
+
+      const approved = allJobs.filter(j => j.decision === 'YES').length;
+      const tailored = allJobs.filter(j => (j.stages?.resume?.status === 'TAILORED') || j.resume_tailored).length;
+      const cold = allJobs.filter(j => (j.stages?.cold_mail?.status === 'DRAFTED') || j.cold_mail_drafted).length;
+      const applied = allJobs.filter(j => {
+        const s = j.stages?.application?.status;
+        return ['SUBMITTED', 'READY_FOR_REVIEW', 'COMPLETED'].includes(s);
+      }).length;
+
+      document.getElementById('stat-total-jobs').textContent = total;
+      document.getElementById('stat-approved-jobs').textContent = approved;
+      document.getElementById('stat-tailored-jobs').textContent = tailored;
+      document.getElementById('stat-cold-jobs').textContent = cold;
+      document.getElementById('stat-applied-jobs').textContent = applied;
+
+      document.getElementById('count-all').textContent = total;
+      if (document.getElementById('count-paused')) document.getElementById('count-paused').textContent = paused;
+      if (document.getElementById('count-processing')) document.getElementById('count-processing').textContent = processing;
+      if (document.getElementById('count-complete')) document.getElementById('count-complete').textContent = complete;
+      if (document.getElementById('count-errored')) document.getElementById('count-errored').textContent = errored;
+      document.getElementById('count-fit-yes').textContent = approved;
+      document.getElementById('count-applied').textContent = applied;
+    }
+
+    function setFilter(filterKey) {
+      currentFilter = filterKey;
+      document.querySelectorAll('.filter-pill').forEach(btn => {
+        btn.className = 'filter-pill px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 font-semibold whitespace-nowrap transition cursor-pointer shadow-2xs';
+      });
+      const activeBtn = document.getElementById(`filter-${filterKey}`);
+      if (activeBtn) {
+        activeBtn.className = 'filter-pill active px-2.5 py-0.5 rounded-full bg-sky-600 text-white font-bold border border-sky-700 whitespace-nowrap transition cursor-pointer shadow-xs';
+      }
+      applyJobFilters();
+    }
+
+    function clearSearch() {
+      document.getElementById('job-search-input').value = '';
+      document.getElementById('btn-clear-search').classList.add('hidden');
+      applyJobFilters();
+    }
+
+    function applyJobFilters() {
+      const q = (document.getElementById('job-search-input').value || '').trim().toLowerCase();
+      document.getElementById('btn-clear-search').classList.toggle('hidden', !q);
+
+      const sortMode = document.getElementById('jobs-sort-select').value;
+
+      let filtered = allJobs.filter(j => {
+        const company = ((j.companies && j.companies.name) || j.company_name || '').toLowerCase();
+        const title = (j.title || '').toLowerCase();
+        const loc = (j.location || '').toLowerCase();
+        const matchesQuery = !q || company.includes(q) || title.includes(q) || loc.includes(q);
+        if (!matchesQuery) return false;
+
+        const pipStatus = (j.pipeline_status || j.status || 'PAUSED').toUpperCase();
+        if (currentFilter === 'paused') return pipStatus === 'PAUSED';
+        if (currentFilter === 'processing') return pipStatus === 'PROCESSING';
+        if (currentFilter === 'complete') return pipStatus === 'COMPLETE';
+        if (currentFilter === 'errored') return pipStatus === 'ERRORED';
+        if (currentFilter === 'fit_yes') return j.decision === 'YES';
+        if (currentFilter === 'applied') {
+          const s = j.stages?.application?.status;
+          return ['SUBMITTED', 'READY_FOR_REVIEW', 'COMPLETED'].includes(s);
+        }
+        return true;
+      });
+
+      // Sorting
+      if (sortMode === 'company') {
+        filtered.sort((a, b) => {
+          const ca = ((a.companies && a.companies.name) || a.company_name || '').toLowerCase();
+          const cb = ((b.companies && b.companies.name) || b.company_name || '').toLowerCase();
+          return ca.localeCompare(cb);
+        });
+      } else if (sortMode === 'tier') {
+        filtered.sort((a, b) => (b.matched_tier || '').localeCompare(a.matched_tier || ''));
+      } else {
+        filtered.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      }
+
+      document.getElementById('jobs-showing-count').textContent = `Showing ${filtered.length} of ${allJobs.length} jobs`;
+      renderJobsList(filtered);
+    }
+
+    // -----------------------------------------------------------------
+    // -----------------------------------------------------------------
+    // RENDER JOBS LIST & IN-LINE AGENT STATUS ICON BUTTONS
+    // -----------------------------------------------------------------
+    function renderJobsList(jobs) {
+      const container = document.getElementById('jobs-list-container');
+      if (jobs.length === 0) {
+        renderPreservingScroll(container, `<div class="p-6 text-center text-slate-400 text-xs">No matching jobs found.</div>`);
+        return;
+      }
+
+      const html = jobs.map(j => {
+        const isSelected = j.id === selectedJobId;
+        const compName = (j.companies && j.companies.name) || j.company_name || 'Unknown Company';
+        const logoUrl = j.companies?.logo_url;
+        const title = j.title || 'Untitled Role';
+        const tier = j.matched_tier || 'Standard';
+        const stages = j.stages || {};
+        const elig = j.eligibility || {};
+
+        // 4-State Stage State Resolution (Green: passed, Red: failed, Orange: in_progress, Grey: not_tried)
+        const scrapeState = getStageState(j, 'scrape');
+        const filterState = getStageState(j, 'filter');
+        const enrichState = getStageState(j, 'enrichment');
+        const resumeState = getStageState(j, 'resume');
+        const coldState = getStageState(j, 'cold_mail');
+        const appState = getStageState(j, 'application');
+
+        const isScrapeBusy = inFlightStageActions.has(`${j.id}_scrape`);
+        const isFilterBusy = inFlightStageActions.has(`${j.id}_filter`);
+        const isEnrichBusy = inFlightStageActions.has(`${j.id}_enrichment`);
+        const isResumeBusy = inFlightStageActions.has(`${j.id}_resume`);
+        const isColdBusy = inFlightStageActions.has(`${j.id}_cold_mail`);
+        const isAppBusy = inFlightStageActions.has(`${j.id}_application`);
+
+        const pipelineStatus = (j.pipeline_status || j.status || 'PAUSED').toUpperCase();
+        const isAppActive = appState === 'in_progress' || isAppBusy;
+        const isJobInFlight = pipelineStatus === 'PROCESSING' || isAppActive || (elig.is_in_flight);
+
+        return `
+          <div 
+            onclick="selectJob('${j.id}')"
+            id="job-row-${j.id}"
+            class="job-row w-full px-2.5 py-1.5 flex items-center justify-between gap-1.5 border-b border-slate-700 transition cursor-pointer ${
+              isSelected 
+                ? 'bg-sky-950/50 font-medium border-l-4 border-l-sky-500' 
+                : 'bg-slate-800/80 hover:bg-slate-700/60 border-l-4 border-l-transparent'
+            }"
+          >
+            <!-- Left: Company Logo + Title/Company Info -->
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+              <!-- Company Logo (24px) -->
+              <div class="w-6 h-6 rounded bg-slate-900 border border-slate-700 p-0.5 flex items-center justify-center flex-shrink-0 shadow-2xs overflow-hidden">
+                ${logoUrl 
+                  ? `<img src="${logoUrl}" alt="${compName}" referrerpolicy="no-referrer" class="w-full h-full object-contain" onerror="this.parentElement.innerHTML='<span class=\\'text-[10px] font-bold text-sky-400\\'>${compName.charAt(0)}</span>'"/>` 
+                  : `<span class="text-[10px] font-bold text-sky-400">${compName.charAt(0)}</span>`
+                }
+              </div>
+
+              <!-- Company & Role (tight 2-line mini stack) -->
+              <div class="min-w-0 flex-1 leading-tight">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="font-bold text-slate-100 text-xs truncate leading-tight">${compName}</span>
+                  ${tier.includes('Tier 1') ? `<span class="text-[8px] font-bold px-1 py-0.2 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-600 flex-shrink-0">T1</span>` : ''}
+                </div>
+                <div class="text-[11px] text-slate-400 truncate leading-tight mt-0.5" title="${title}">
+                  ${title}
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Agent Status Icon Buttons (in-line with company/title) -->
+            <div class="flex items-center gap-1 flex-shrink-0">
+              <!-- 1. Scrape Icon Button -->
+              <button 
+                ${isScrapeBusy ? 'disabled' : ''}
+                onclick="event.stopPropagation(); triggerScrapeJob('${j.id}')"
+                class="stage-icon-btn ${getStageIconClass(scrapeState)} ${isScrapeBusy ? 'cursor-not-allowed animate-pulse' : 'cursor-pointer'}"
+                title="1. Scrape: ${scrapeState.toUpperCase().replace('_', ' ')} (Click to re-scrape)"
+              >${isScrapeBusy ? '⏳' : '📄'}</button>
+
+              <!-- 2. AI Filter Icon Button -->
+              <button 
+                ${isFilterBusy ? 'disabled' : ''}
+                onclick="event.stopPropagation(); triggerFilterJob('${j.id}')"
+                class="stage-icon-btn ${getStageIconClass(filterState)} ${isFilterBusy ? 'cursor-not-allowed animate-pulse' : 'cursor-pointer'}"
+                title="2. Filter: ${filterState.toUpperCase().replace('_', ' ')} (Click to re-filter)"
+              >${isFilterBusy ? '⏳' : '🎯'}</button>
+
+              <!-- 3. Recruiter Scout Icon Button -->
+              <button 
+                ${isEnrichBusy ? 'disabled' : ''}
+                onclick="event.stopPropagation(); triggerEnrichJob('${j.id}')"
+                class="stage-icon-btn ${getStageIconClass(enrichState)} ${isEnrichBusy ? 'cursor-not-allowed animate-pulse' : 'cursor-pointer'}"
+                title="3. Scout: ${enrichState.toUpperCase().replace('_', ' ')} (Click to re-scout)"
+              >${isEnrichBusy ? '⏳' : '👥'}</button>
+
+              <!-- 4. Resume Tailor Icon Button -->
+              <button 
+                ${isResumeBusy ? 'disabled' : ''}
+                onclick="event.stopPropagation(); triggerTailorJob('${j.id}')"
+                class="stage-icon-btn ${getStageIconClass(resumeState)} ${isResumeBusy ? 'cursor-not-allowed animate-pulse' : 'cursor-pointer'}"
+                title="4. Resume: ${resumeState.toUpperCase().replace('_', ' ')} (Click to re-tailor)"
+              >${isResumeBusy ? '⏳' : '📝'}</button>
+
+              <!-- 5. Cold Mail Icon Button -->
+              <button 
+                ${isColdBusy ? 'disabled' : ''}
+                onclick="event.stopPropagation(); triggerColdMailJob('${j.id}')"
+                class="stage-icon-btn ${getStageIconClass(coldState)} ${isColdBusy ? 'cursor-not-allowed animate-pulse' : 'cursor-pointer'}"
+                title="5. Cold Mail: ${coldState.toUpperCase().replace('_', ' ')} (Click to re-draft)"
+              >${isColdBusy ? '⏳' : '✉️'}</button>
+
+              <!-- 6. Application Icon Button (Strict Retry Gating) -->
+              ${renderAppIconButton(j, appState, isAppBusy)}
+
+              <!-- 7. Unified Pipeline Action Toggle (Pause / Resume / Retry) -->
+              ${renderPipelineToggleBtn(j.id, pipelineStatus, isJobInFlight)}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      renderPreservingScroll(container, html);
+    }
+
+    // -----------------------------------------------------------------
+    // 4-STATE STAGE RESOLVER (Green: passed, Red: failed, Orange: in_progress, Grey: not_tried)
+    // -----------------------------------------------------------------
+    function getStageState(job, stageKey) {
+      if (!job) return 'not_tried';
+      const actionKey = `${job.id}_${stageKey}`;
+      if (inFlightStageActions.has(actionKey)) {
+        return 'in_progress';
+      }
+
+      const stages = job.stages || {};
+      const s = stages[stageKey] || {};
+      const status = (s.status || '').toUpperCase();
+
+      // 1. In Progress check
+      if (['PROCESSING', 'RUNNING', 'CLAIMED', 'QUEUED', 'IN_FLIGHT'].includes(status)) {
+        return 'in_progress';
+      }
+      if (stageKey === 'application') {
+        const isAppActive = ['QUEUED', 'PROCESSING', 'CLAIMED', 'RUNNING'].includes(status);
+        const isJobInFlight = (job.pipeline_status || job.status) === 'PROCESSING' || isAppActive || (job.eligibility && job.eligibility.is_in_flight);
+        if (isJobInFlight) return 'in_progress';
+      }
+
+      // 2. Passed at least once check
+      if (stageKey === 'scrape') {
+        const hasJd = Boolean(job.jrd_text && job.jrd_text.trim().length > 50) || Boolean(s.char_count && s.char_count > 50);
+        const hasScrapedRun = (s.runs || []).some(r => (r.status || '').toUpperCase() === 'SCRAPED');
+        if (hasJd || hasScrapedRun || status === 'SCRAPED' || status === 'DONE') {
+          return 'passed';
+        }
+      } else if (stageKey === 'filter') {
+        if (['YES', 'APPROVED', 'FIT', 'PASSED'].includes(status) || job.decision === 'YES') {
+          return 'passed';
+        }
+      } else if (stageKey === 'enrichment') {
+        const isEnriched = Boolean(job.is_enriched) || (s.emails_count && s.emails_count > 0) || (s.recruiter_count && s.recruiter_count > 0);
+        const hasDoneRun = (s.runs || []).some(r => ['DONE', 'PARTIAL', 'ENRICHED'].includes((r.status || '').toUpperCase()));
+        if (isEnriched || hasDoneRun || ['DONE', 'PARTIAL', 'ENRICHED'].includes(status)) {
+          return 'passed';
+        }
+      } else if (stageKey === 'resume') {
+        const isTailored = Boolean(job.resume_tailored) || Boolean(job.tailored_resume) || Boolean(s.pdf_url);
+        const hasTailoredRun = (s.runs || []).some(r => ['TAILORED', 'DONE'].includes((r.status || '').toUpperCase()));
+        if (isTailored || hasTailoredRun || ['TAILORED', 'DONE'].includes(status)) {
+          return 'passed';
+        }
+      } else if (stageKey === 'cold_mail') {
+        const isDrafted = Boolean(job.cold_mail_drafted) || Boolean(job.cold_email_draft) || Boolean(s.draft_id);
+        const hasDraftRun = (s.runs || []).some(r => ['DRAFTED', 'DONE', 'SENT'].includes((r.status || '').toUpperCase()));
+        if (isDrafted || hasDraftRun || ['DRAFTED', 'DONE', 'SENT'].includes(status)) {
+          return 'passed';
+        }
+      } else if (stageKey === 'application') {
+        const isSubmitted = ['SUBMITTED', 'READY_FOR_REVIEW', 'COMPLETED'].includes(status);
+        const hasSubRun = (s.runs || []).some(r => ['SUBMITTED', 'READY_FOR_REVIEW', 'COMPLETED'].includes((r.status || '').toUpperCase()));
+        if (isSubmitted || hasSubRun) {
+          return 'passed';
+        }
+      }
+
+      // 3. Failed check
+      if (stageKey === 'scrape') {
+        if (['FAILED', 'ERROR'].includes(status) || job.last_scrape_error) {
+          return 'failed';
+        }
+      } else if (stageKey === 'filter') {
+        if (['NO', 'REJECTED', 'FAILED'].includes(status) || job.decision === 'NO') {
+          return 'failed';
+        }
+      } else if (stageKey === 'enrichment') {
+        if (['SCOUT_ERROR', 'ERROR', 'FAILED', 'NOT_EXPOSED'].includes(status)) {
+          return 'failed';
+        }
+      } else if (stageKey === 'resume') {
+        if (['FAILED', 'ERROR'].includes(status)) {
+          return 'failed';
+        }
+      } else if (stageKey === 'cold_mail') {
+        if (['FAILED', 'ERROR'].includes(status)) {
+          return 'failed';
+        }
+      } else if (stageKey === 'application') {
+        if (['FAILED', 'ERROR', 'ERRORED'].includes(status) || (job.pipeline_status || job.status) === 'ERRORED') {
+          return 'failed';
+        }
+      }
+
+      // 4. Otherwise: not tried
+      return 'not_tried';
+    }
+
+    function getStageIconClass(state) {
+      return `stage-state-${state}`;
+    }
+
+    function renderAppIconButton(j, appState, isAppBusy) {
+      const jobId = j.id;
+      if (appState === 'passed') {
+        return `<button disabled class="stage-icon-btn stage-state-passed cursor-default" title="6. Application: Completed (CDP Applied)">🤖</button>`;
+      }
+      if (appState === 'in_progress' || isAppBusy) {
+        return `<button disabled class="stage-icon-btn stage-state-in_progress cursor-not-allowed animate-pulse" title="6. Application: In Progress / Queued">⏳</button>`;
+      }
+      if (appState === 'failed') {
+        return `<button onclick="event.stopPropagation(); triggerApplyJob('${jobId}', true)" class="stage-icon-btn stage-state-failed cursor-pointer" title="6. Application: FAILED (Click to retry)">🔄</button>`;
+      }
+      return `<button onclick="event.stopPropagation(); triggerApplyJob('${jobId}', false)" class="stage-icon-btn stage-state-not_tried cursor-pointer" title="6. Application: Not Tried (Click to enqueue CDP Apply)">⚡</button>`;
+    }
+
+    function renderPipelineToggleBtn(jobId, pipelineStatus, isJobInFlight) {
+      pipelineStatus = (pipelineStatus || 'PAUSED').toUpperCase();
+      if (pipelineStatus === 'PROCESSING' || isJobInFlight) {
+        return `<button onclick="event.stopPropagation(); togglePauseJob('${jobId}', 'PROCESSING')" class="stage-icon-btn bg-amber-600 hover:bg-amber-500 text-amber-100 border-amber-500 cursor-pointer font-bold ml-0.5" title="Pipeline: PROCESSING (Click to Pause)">⏸</button>`;
+      }
+      if (pipelineStatus === 'ERRORED') {
+        return `<button onclick="event.stopPropagation(); togglePauseJob('${jobId}', 'ERRORED')" class="stage-icon-btn bg-rose-700 hover:bg-rose-600 text-white border-rose-600 cursor-pointer font-bold ml-0.5" title="Pipeline: ERRORED (Click to Retry)">🔄</button>`;
+      }
+      if (pipelineStatus === 'PAUSED') {
+        return `<button onclick="event.stopPropagation(); togglePauseJob('${jobId}', 'PAUSED')" class="stage-icon-btn bg-emerald-800 hover:bg-emerald-700 text-emerald-200 border-emerald-600 cursor-pointer font-bold ml-0.5" title="Pipeline: PAUSED (Click to Resume)">▶</button>`;
+      }
+      return `<span class="stage-icon-btn bg-emerald-950 text-emerald-300 border-emerald-600 cursor-default font-bold ml-0.5" title="Pipeline: COMPLETE">✓</span>`;
+    }
+
+    function getStatusBadgeClass(status) {
+      status = (status || '').toUpperCase();
+      if (['PROCESSING', 'RUNNING', 'CLAIMED', 'QUEUED'].includes(status)) {
+        return 'badge-state-in_progress font-bold animate-pulse';
+      }
+      if (['PAUSED'].includes(status)) {
+        return 'bg-amber-900/60 text-amber-300 border border-amber-600 font-bold';
+      }
+      if (['ERRORED', 'FAILED', 'ERROR'].includes(status)) {
+        return 'badge-state-failed font-bold';
+      }
+      if (['COMPLETE', 'DONE', 'SUBMITTED'].includes(status)) {
+        return 'badge-state-passed font-bold';
+      }
+      return 'badge-state-not_tried font-semibold';
+    }
+
+    function getBadgeClass(status, type) {
+      status = (status || '').toUpperCase();
+      if (['SCRAPED', 'YES', 'DONE', 'TAILORED', 'DRAFTED', 'READY_FOR_REVIEW', 'SUBMITTED', 'COMPLETED', 'PASSED'].includes(status)) {
+        return 'badge-state-passed font-bold';
+      }
+      if (['PROCESSING', 'CLAIMED', 'QUEUED', 'RUNNING', 'IN_PROGRESS', 'IN PROGRESS'].includes(status)) {
+        return 'badge-state-in_progress font-bold animate-pulse';
+      }
+      if (['NO', 'FAILED', 'BLOCKED', 'ERROR', 'SCOUT_ERROR', 'ERRORED'].includes(status)) {
+        return 'badge-state-failed font-bold';
+      }
+      return 'badge-state-not_tried font-medium';
+    }
+
+    // -----------------------------------------------------------------
+    // SELECT JOB & FETCH STAGE TELEMETRY
+    // -----------------------------------------------------------------
+    async function selectJob(jobId) {
+      selectedJobId = jobId;
+
+      // Highlight active compact row
+      document.querySelectorAll('.job-row').forEach(r => {
+        r.classList.remove('bg-sky-50', 'font-medium', 'border-l-sky-600');
+        r.classList.add('bg-white', 'border-l-transparent');
+      });
+      const row = document.getElementById(`job-row-${jobId}`);
+      if (row) {
+        row.classList.remove('bg-white', 'border-l-transparent');
+        row.classList.add('bg-sky-50', 'font-medium', 'border-l-sky-600');
+      }
+
+      // Find job in local cache
+      const job = allJobs.find(j => j.id === jobId);
+      if (job) {
+        updateMiddlePaneHeader(job);
+        updateDagNodes(job);
+      }
+
+      // Fetch deep stage telemetry
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/stage-telemetry`);
+        const telemetry = await res.json();
+        currentJobTelemetry = telemetry;
+        if (telemetry.job) {
+          updateMiddlePaneHeader(telemetry.job);
+          updateDagNodes(telemetry.job);
+        }
+
+        // Auto-select latest active stage if current selectedStageKey has no runs
+        const currentRuns = currentJobTelemetry?.stages?.[selectedStageKey]?.runs || [];
+        if (currentRuns.length === 0) {
+          const stageKeys = ['application', 'cold_mail', 'resume', 'enrichment', 'filter', 'scrape'];
+          for (let i = stageKeys.length - 1; i >= 0; i--) {
+            const k = stageKeys[i];
+            const r = currentJobTelemetry?.stages?.[k]?.runs || [];
+            if (r.length > 0) {
+              selectedStageKey = k;
+              break;
+            }
+          }
+        }
+        const activeRuns = currentJobTelemetry?.stages?.[selectedStageKey]?.runs || [];
+        selectedRunIndex = activeRuns.length > 0 ? activeRuns.length - 1 : 0;
+
+        // Highlight active DAG node
+        document.querySelectorAll('.dag-node').forEach(node => node.classList.remove('active-node'));
+        const activeNode = document.getElementById(`node-${selectedStageKey}`);
+        if (activeNode) activeNode.classList.add('active-node');
+
+        renderStageInspector();
+        if (activeInspectorMode === 'debug') {
+          fetchRawDbData(false);
+        }
+      } catch (e) {
+        console.error("Error fetching stage telemetry:", e);
+      }
+    }
+
+    function updateMiddlePaneHeader(job) {
+      const compName = (job.companies && job.companies.name) || job.company_name || job.company || 'Unknown Company';
+      document.getElementById('job-detail-company').textContent = compName;
+      document.getElementById('job-detail-title').textContent = job.title || 'Untitled Role';
+
+      const logoContainer = document.getElementById('job-detail-logo');
+      if (job.companies?.logo_url) {
+        logoContainer.innerHTML = `<img src="${job.companies.logo_url}" alt="${compName}" referrerpolicy="no-referrer" class="w-full h-full object-contain p-0.5 bg-white" onerror="this.parentElement.innerHTML='<span class=\\'text-base font-bold text-sky-700\\'>${compName.charAt(0)}</span>'"/>`;
+      } else {
+        logoContainer.innerHTML = `<span class="text-base font-bold text-sky-700">${compName.charAt(0) || '🏢'}</span>`;
+      }
+
+      const tierBadge = document.getElementById('job-detail-tier-badge');
+      const tier = job.matched_tier || 'Standard';
+      tierBadge.textContent = tier;
+      tierBadge.className = `text-[9px] font-bold px-1.5 py-0.5 rounded ${
+        tier.includes('Tier 1') ? 'bg-emerald-100 text-emerald-950 border border-emerald-300' : 'bg-slate-100 text-slate-700 border border-slate-300'
+      }`;
+
+      // Pipeline status badge
+      const pipStatus = (job.pipeline_status || job.status || 'PAUSED').toUpperCase();
+      const statusBadge = document.getElementById('job-detail-status-badge');
+      if (statusBadge) {
+        statusBadge.textContent = pipStatus;
+        statusBadge.className = `text-[9px] font-bold px-2.5 py-0.5 rounded-full ${getStatusBadgeClass(pipStatus)}`;
+      }
+
+      // Application & Queue in-flight detection
+      const appStatus = (job.stages?.application?.status || 'PENDING').toUpperCase();
+      const isAppActive = ['QUEUED', 'PROCESSING', 'CLAIMED', 'RUNNING'].includes(appStatus);
+      const isJobProcessing = pipStatus === 'PROCESSING' || isAppActive;
+      const isJobErrored = pipStatus === 'ERRORED' || ['FAILED', 'ERROR'].includes(appStatus);
+
+      // 1. Pause / Resume / Retry Button
+      const pauseBtn = document.getElementById('btn-pause-resume-current');
+      const pauseLabel = document.getElementById('btn-pause-resume-label');
+      if (pauseBtn && pauseLabel) {
+        if (isJobProcessing) {
+          pauseLabel.textContent = '⏸ Pause Pipeline';
+          pauseBtn.className = 'px-3 py-1 rounded-md bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-xs border border-amber-600 transition flex items-center justify-center gap-1 cursor-pointer';
+          pauseBtn.disabled = false;
+        } else if (isJobErrored) {
+          pauseLabel.textContent = '🔄 Retry Pipeline';
+          pauseBtn.className = 'px-3 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs border border-rose-700 transition flex items-center justify-center gap-1 cursor-pointer';
+          pauseBtn.disabled = false;
+        } else if (pipStatus === 'PAUSED') {
+          pauseLabel.textContent = '▶ Resume Pipeline';
+          pauseBtn.className = 'px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs border border-emerald-700 transition flex items-center justify-center gap-1 cursor-pointer';
+          pauseBtn.disabled = false;
+        } else {
+          pauseLabel.textContent = '✔️ Pipeline Complete';
+          pauseBtn.className = 'px-3 py-1 rounded-md bg-slate-100 text-slate-600 border border-slate-300 text-xs font-semibold cursor-default';
+          pauseBtn.disabled = true;
+        }
+      }
+
+      // 2. Cascade Button
+      const cascadeBtn = document.getElementById('btn-cascade-current');
+      if (cascadeBtn) {
+        if (isJobProcessing) {
+          cascadeBtn.className = 'flex-1 px-3 py-1 rounded-md bg-slate-100 text-slate-400 border border-slate-300 text-xs font-bold transition flex items-center justify-center gap-1 cursor-not-allowed';
+          cascadeBtn.disabled = true;
+          cascadeBtn.title = 'Pipeline is actively processing. Cascade is locked.';
+        } else {
+          cascadeBtn.className = 'flex-1 px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs border border-emerald-700 transition flex items-center justify-center gap-1 cursor-pointer';
+          cascadeBtn.disabled = false;
+          cascadeBtn.title = 'Run full autonomous cascade across remaining stages';
+        }
+      }
+
+      // 3. Application Action Button (Strict Retry Rule: No retry if queued/processing; only if errored)
+      const applyBtn = document.getElementById('btn-force-apply-current');
+      if (applyBtn) {
+        if (isAppActive || isJobProcessing) {
+          applyBtn.innerHTML = '<span>⏳ App In-Flight</span>';
+          applyBtn.className = 'px-3 py-1 rounded-md bg-slate-100 text-slate-400 border border-slate-300 text-xs font-bold transition flex items-center justify-center gap-1 cursor-not-allowed shadow-2xs';
+          applyBtn.disabled = true;
+          applyBtn.title = 'Application is currently queued or processing. Not eligible for retry.';
+        } else if (['FAILED', 'ERROR'].includes(appStatus) || isJobErrored) {
+          applyBtn.innerHTML = '<span>🔄 Retry CDP Apply</span>';
+          applyBtn.className = 'px-3 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white border border-rose-700 text-xs font-bold transition flex items-center justify-center gap-1 shadow-xs cursor-pointer';
+          applyBtn.disabled = false;
+          applyBtn.title = 'Stage has failed. Click to re-queue application execution.';
+        } else if (['SUBMITTED', 'READY_FOR_REVIEW', 'COMPLETED'].includes(appStatus)) {
+          applyBtn.innerHTML = '<span>✔️ CDP Applied</span>';
+          applyBtn.className = 'px-3 py-1 rounded-md bg-emerald-100 text-emerald-950 border border-emerald-300 text-xs font-bold transition flex items-center justify-center gap-1 cursor-default shadow-2xs';
+          applyBtn.disabled = true;
+          applyBtn.title = 'Application already completed.';
+        } else {
+          applyBtn.innerHTML = '<span>▶ CDP Apply</span>';
+          applyBtn.className = 'px-3 py-1 rounded-md bg-sky-600 hover:bg-sky-700 text-white border border-sky-700 text-xs font-bold transition flex items-center justify-center gap-1 shadow-xs cursor-pointer';
+          applyBtn.disabled = false;
+          applyBtn.title = 'Enqueue CDP browser application task';
+        }
+      }
+
+      document.getElementById('job-detail-location').textContent = `📍 ${job.location || 'Remote'}`;
+      document.getElementById('job-detail-yoe').textContent = `⏱️ ${job.extracted_yoe ? job.extracted_yoe + ' YoE' : '0-2 YoE'}`;
+      document.getElementById('job-detail-workplace').textContent = job.employment_type || 'Full-time';
+
+      const applyLink = document.getElementById('job-detail-apply-link');
+      if (job.apply_url) {
+        applyLink.href = job.apply_url;
+        applyLink.classList.remove('opacity-40', 'pointer-events-none');
+      } else {
+        applyLink.classList.add('opacity-40', 'pointer-events-none');
+      }
+    }
+
+    function updateDagNodes(job) {
+      const stages = job.stages || {};
+
+      const applyNodeState = (nodeId, badgeId, stageKey, defaultBadgeText) => {
+        const node = document.getElementById(nodeId);
+        const badge = document.getElementById(badgeId);
+        const state = getStageState(job, stageKey);
+        const s = stages[stageKey] || {};
+
+        if (node) {
+          node.classList.remove('dag-state-passed', 'dag-state-failed', 'dag-state-in_progress', 'dag-state-not_tried');
+          node.classList.add(`dag-state-${state}`);
+        }
+
+        if (badge) {
+          badge.classList.remove('badge-state-passed', 'badge-state-failed', 'badge-state-in_progress', 'badge-state-not_tried');
+          badge.classList.add(`badge-state-${state}`);
+          let text = s.status || defaultBadgeText;
+          if (state === 'in_progress') {
+            text = 'IN PROGRESS';
+          } else if (state === 'passed' && (!s.status || s.status === 'PENDING')) {
+            text = stageKey === 'filter' ? 'FIT: YES' : stageKey === 'application' ? 'APPLIED' : 'DONE';
+          }
+          badge.textContent = text;
+        }
+        return { state, s };
+      };
+
+      // 1. Scrape Node
+      const { s: sScrape } = applyNodeState('node-scrape', 'node-scrape-badge', 'scrape', 'PENDING');
+      document.getElementById('node-scrape-sub').textContent = sScrape.char_count ? `Scraped ${sScrape.char_count.toLocaleString()} chars` : 'Awaiting JD scraping pass';
+
+      // 2. Filter Node
+      const { s: sFilter } = applyNodeState('node-filter', 'node-filter-badge', 'filter', job.decision || 'PENDING');
+      document.getElementById('node-filter-sub').textContent = sFilter.reason || job.decision_reason || 'AI suitability analysis';
+
+      // 3. Enrichment Node
+      const { s: sEnrich } = applyNodeState('node-enrichment', 'node-enrich-badge', 'enrichment', 'PENDING');
+      document.getElementById('node-enrich-sub').textContent = sEnrich.emails_count ? `${sEnrich.emails_count} verified email(s)` : `${sEnrich.recruiter_count || 0} recruiters`;
+
+      // 4. Resume Node
+      const { s: sResume } = applyNodeState('node-resume', 'node-resume-badge', 'resume', 'PENDING');
+      document.getElementById('node-resume-sub').textContent = sResume.subtype || 'ATS Customization';
+
+      // 5. Cold Mail Node
+      const { s: sMail } = applyNodeState('node-cold_mail', 'node-cold-badge', 'cold_mail', 'PENDING');
+      document.getElementById('node-cold-sub').textContent = sMail.recipient_email || 'Personalized Gmail draft';
+
+      // 6. Application Node
+      const { s: sApp } = applyNodeState('node-application', 'node-app-badge', 'application', 'PENDING');
+      document.getElementById('node-app-sub').textContent = sApp.duration ? `Completed in ${Math.round(sApp.duration)}s` : (sApp.status === 'QUEUED' ? 'Queued in task_queue' : 'Autonomous CDP Playwright');
+
+      // Highlight active DAG node
+      document.querySelectorAll('.dag-node').forEach(node => {
+        node.classList.remove('active-node');
+      });
+      const activeNode = document.getElementById(`node-${selectedStageKey}`);
+      if (activeNode) activeNode.classList.add('active-node');
+    }
+
+    function selectStageNode(stageKey) {
+      selectedStageKey = stageKey;
+      const runs = currentJobTelemetry?.stages?.[stageKey]?.runs || [];
+      selectedRunIndex = runs.length > 0 ? runs.length - 1 : 0;
+
+      document.querySelectorAll('.dag-node').forEach(node => {
+        node.classList.remove('active-node');
+      });
+      const node = document.getElementById(`node-${stageKey}`);
+      if (node) node.classList.add('active-node');
+
+      if (activeInspectorMode === 'debug') {
+        setInspectorMode('stage');
+      } else {
+        renderStageInspector();
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // INSPECTOR MODE SWITCHER (STAGE vs RAW DEBUGGER)
+    // -----------------------------------------------------------------
+    function setInspectorMode(mode) {
+      activeInspectorMode = mode;
+      const tabStage = document.getElementById('tab-inspector-stage');
+      const tabDebug = document.getElementById('tab-inspector-debug');
+      const stageView = document.getElementById('inspector-view-stage');
+      const debugView = document.getElementById('inspector-view-debug');
+
+      if (mode === 'stage') {
+        stageView.classList.remove('hidden');
+        debugView.classList.add('hidden');
+        tabStage.className = 'px-3 py-1 text-xs font-bold rounded transition bg-sky-600 text-white shadow-xs border border-sky-700 cursor-pointer';
+        tabDebug.className = 'px-3 py-1 text-xs font-semibold rounded transition text-slate-700 hover:text-slate-950 hover:bg-white/60 cursor-pointer';
+        renderStageInspector();
+      } else {
+        stageView.classList.add('hidden');
+        debugView.classList.remove('hidden');
+        tabStage.className = 'px-3 py-1 text-xs font-semibold rounded transition text-slate-700 hover:text-slate-950 hover:bg-white/60 cursor-pointer';
+        tabDebug.className = 'px-3 py-1 text-xs font-bold rounded transition bg-sky-600 text-white shadow-xs border border-sky-700 cursor-pointer';
+        fetchRawDbData(false);
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // RENDER RIGHT PANE STAGE INSPECTOR & MULTI-RUN TABS
+    // -----------------------------------------------------------------
+    function renderStageInspector() {
+      const container = document.getElementById('stage-inspector-body');
+      const tabsContainer = document.getElementById('stage-runs-tabs-container');
+      const headerActions = document.getElementById('stage-header-actions');
+
+      if (!currentJobTelemetry || !currentJobTelemetry.stages) {
+        container.innerHTML = `<div class="p-8 text-center text-slate-400">Loading stage telemetry...</div>`;
+        return;
+      }
+
+      const stageInfo = currentJobTelemetry.stages[selectedStageKey] || { name: selectedStageKey, runs: [] };
+      const runs = stageInfo.runs || [];
+
+      // Update Inspector Header
+      const metaMap = {
+        scrape: { icon: '📄', desc: 'Job Description Text Extraction & Raw Metadata' },
+        filter: { icon: '🎯', desc: 'AI Suitability & 0-2 YoE Candidate Alignment' },
+        enrichment: { icon: '👥', desc: 'Recruiter Scout & Hunter Verified Emails' },
+        resume: { icon: '📝', desc: 'Google Docs ATS Resume Tailor Engine' },
+        cold_mail: { icon: '✉️', desc: 'Personalized Gmail Outreach Draft Generation' },
+        application: { icon: '🤖', desc: 'Autonomous Playwright CDP Application Execution' }
+      };
+      const info = metaMap[selectedStageKey] || { icon: '⚙️', desc: 'Pipeline Lifecycle Stage' };
+      document.getElementById('stage-inspector-icon').textContent = info.icon;
+      document.getElementById('stage-inspector-title').textContent = stageInfo.name || selectedStageKey;
+      document.getElementById('stage-inspector-desc').textContent = info.desc;
+
+      const pipStatus = (currentJobTelemetry.job?.pipeline_status || currentJobTelemetry.job?.status || 'PAUSED').toUpperCase();
+      const jobStatusPill = document.getElementById('stage-inspector-job-status');
+      jobStatusPill.textContent = `JOB: ${pipStatus}`;
+      jobStatusPill.className = `text-[9px] font-bold px-2 py-0.5 rounded-full ${getStatusBadgeClass(pipStatus)}`;
+
+      const overallState = getStageState(currentJobTelemetry.job, selectedStageKey);
+      const overallStatus = stageInfo.status || (overallState === 'passed' ? 'DONE' : overallState === 'in_progress' ? 'IN PROGRESS' : overallState === 'failed' ? 'FAILED' : 'PENDING');
+      const statusPill = document.getElementById('stage-inspector-status-pill');
+      statusPill.textContent = overallStatus;
+      statusPill.className = `text-[10px] font-bold px-2.5 py-0.5 rounded-full badge-state-${overallState}`;
+
+      // Render Multi-Run Selector Tabs
+      if (runs.length === 0) {
+        tabsContainer.innerHTML = `
+          <button class="run-tab-btn active px-2.5 py-0.5 rounded text-slate-400 font-semibold text-[11px]">
+            No Runs Yet
+          </button>
+        `;
+      } else {
+        tabsContainer.innerHTML = runs.map((r, idx) => {
+          const isActive = idx === selectedRunIndex;
+          const label = `Run ${r.run_number || idx + 1}`;
+          const runStatus = r.status || 'DONE';
+          let runState = 'passed';
+          const uStatus = (runStatus).toUpperCase();
+          if (['FAILED', 'ERROR', 'SCOUT_ERROR', 'ERRORED', 'NO'].includes(uStatus)) {
+            runState = 'failed';
+          } else if (['PROCESSING', 'RUNNING', 'IN_PROGRESS', 'QUEUED'].includes(uStatus)) {
+            runState = 'in_progress';
+          } else if (['SCRAPED', 'YES', 'DONE', 'TAILORED', 'DRAFTED', 'SUBMITTED', 'COMPLETED', 'PASSED'].includes(uStatus)) {
+            runState = 'passed';
+          } else {
+            runState = 'not_tried';
+          }
+          return `
+            <button 
+              onclick="selectRunTab(${idx})"
+              class="run-tab-btn ${isActive ? 'active' : ''} px-2.5 py-0.5 rounded text-[11px] font-semibold transition flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>${label}</span>
+              <span class="text-[9px] px-1.5 py-0.2 rounded font-bold badge-state-${runState}">${runStatus}</span>
+            </button>
+          `;
+        }).join('');
+      }
+
+      // Header Action Button
+      headerActions.innerHTML = getStageActionButton(selectedStageKey);
+
+      // Render Active Run Details
+      const activeRun = runs[selectedRunIndex] || runs[0] || null;
+      renderRunDetail(activeRun, selectedStageKey);
+    }
+
+    function selectRunTab(idx) {
+      selectedRunIndex = idx;
+      renderStageInspector();
+    }
+
+    function getStageActionButton(stageKey) {
+      if (!selectedJobId || !currentJobTelemetry) return '';
+      const actionKey = `${selectedJobId}_${stageKey}`;
+      const isInFlight = inFlightStageActions.has(actionKey);
+      if (isInFlight) {
+        const stageLabels = {
+          scrape: 'Re-scrape',
+          filter: 'Re-filter',
+          enrichment: 'Re-scout',
+          resume: 'Re-tailor',
+          cold_mail: 'Cold Mail draft',
+          application: 'CDP Application'
+        };
+        const label = stageLabels[stageKey] || 'Operation';
+        return `<button disabled class="px-3 py-1 rounded bg-amber-950/80 text-amber-300 border border-amber-500 text-[11px] font-bold cursor-not-allowed flex items-center gap-1.5 animate-pulse shadow-sm"><span class="text-xs">⏳</span> ${label} in progress...</button>`;
+      }
+
+      const stages = currentJobTelemetry.stages || {};
+      const s = stages[stageKey] || {};
+      const stageStatus = (s.status || '').toUpperCase();
+      const job = currentJobTelemetry.job || {};
+      const pipStatus = (job.pipeline_status || job.status || '').toUpperCase();
+      const isJobInFlight = pipStatus === 'PROCESSING' || (currentJobTelemetry.eligibility && currentJobTelemetry.eligibility.is_in_flight);
+
+      const solidBtn = "px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-100 text-[11px] font-bold border border-slate-600 transition shadow-xs cursor-pointer flex items-center gap-1";
+      const disabledBtn = "px-2.5 py-1 rounded bg-slate-800 text-slate-500 text-[11px] font-bold border border-slate-700 transition shadow-2xs cursor-not-allowed flex items-center gap-1";
+      const solidRoseBtn = "px-2.5 py-1 rounded bg-rose-700 hover:bg-rose-600 text-white text-[11px] font-bold border border-rose-600 transition shadow-xs cursor-pointer flex items-center gap-1";
+      const solidSkyBtn = "px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold border border-sky-500 transition shadow-xs cursor-pointer flex items-center gap-1";
+
+      switch (stageKey) {
+        case 'scrape':
+          return `<button onclick="triggerScrapeJob('${selectedJobId}')" class="${solidBtn}">🔄 Re-scrape</button>`;
+        case 'filter':
+          return `<div class="flex items-center gap-1.5"><button onclick="triggerFilterJob('${selectedJobId}')" class="${solidBtn}">🎯 Re-filter</button><button onclick="openOverrideFilterModal('${selectedJobId}')" class="px-2 py-1 rounded bg-amber-700 hover:bg-amber-600 text-white text-[11px] font-bold border border-amber-600 transition shadow-xs cursor-pointer flex items-center gap-1" title="Manually approve or reject this job">✍️ Override</button></div>`;
+        case 'enrichment':
+          return `<div class="flex items-center gap-1.5"><button onclick="triggerEnrichJob('${selectedJobId}')" class="${solidBtn}">👥 Re-scout</button><button onclick="openManualContactModal('${selectedJobId}')" class="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-bold border border-emerald-600 transition shadow-xs cursor-pointer flex items-center gap-1" title="Manually add recruiter name/email">➕ Add Contact</button></div>`;
+        case 'resume':
+          return `<div class="flex items-center gap-1.5"><button onclick="triggerTailorJob('${selectedJobId}')" class="${solidBtn}">📄 Re-tailor</button><button onclick="openAttachResumeModal('${selectedJobId}')" class="px-2 py-1 rounded bg-indigo-700 hover:bg-indigo-600 text-white text-[11px] font-bold border border-indigo-600 transition shadow-xs cursor-pointer flex items-center gap-1" title="Manually attach custom resume PDF URL">📎 Attach PDF</button></div>`;
+        case 'cold_mail':
+          if (stageStatus === 'DRAFTED') {
+            return `<button disabled class="px-2.5 py-1 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-600 text-[11px] font-bold cursor-default" title="A draft already exists for this job">✔️ Already Drafted</button>`;
+          }
+          return `<button onclick="triggerColdMailJob('${selectedJobId}')" class="${solidBtn}">✉️ Draft Cold Mail</button>`;
+        case 'application':
+          if (isJobInFlight || ['QUEUED', 'PROCESSING', 'CLAIMED'].includes(stageStatus)) {
+            return `<button disabled class="${disabledBtn}" title="Application is currently in-flight. Not eligible for retry.">⏳ App In-Flight</button>`;
+          }
+          if (['FAILED', 'ERROR', 'ERRORED'].includes(stageStatus) || pipStatus === 'ERRORED') {
+            return `<button onclick="triggerApplyJob('${selectedJobId}', true)" class="${solidRoseBtn}" title="Retry failed application execution">🔄 Retry CDP Apply</button>`;
+          }
+          if (['SUBMITTED', 'READY_FOR_REVIEW', 'COMPLETED'].includes(stageStatus)) {
+            return `<button disabled class="px-2.5 py-1 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-600 text-[11px] font-bold cursor-default">✔️ CDP Applied</button>`;
+          }
+          return `<button onclick="triggerApplyJob('${selectedJobId}', false)" class="${solidSkyBtn}">⚡ Run CDP Apply</button>`;
+        default:
+          return '';
+      }
+    }
+
+    function renderRunDetail(run, stageKey) {
+      const container = document.getElementById('stage-inspector-body');
+
+      if (!run) {
+        renderPreservingScroll(container, `
+          <div class="bg-white border border-slate-200 rounded-lg p-6 text-center space-y-2 shadow-2xs">
+            <span class="text-2xl">⏳</span>
+            <h3 class="font-bold text-slate-800 text-xs">Stage Not Yet Executed</h3>
+            <p class="text-slate-500 text-[11px] max-w-sm mx-auto">This stage has not been executed for the selected job. You can trigger it now using the action button above.</p>
+          </div>
+        `);
+        return;
+      }
+
+      let html = '';
+
+      // 1. Run Overview Metadata Card
+      html += `
+        <div class="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5 shadow-2xs">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+              <span>⏱️ Execution Overview</span>
+            </h3>
+            <span class="text-[10px] text-slate-500 font-mono">${run.timestamp ? new Date(run.timestamp).toLocaleString() : 'N/A'}</span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+            <div class="bg-slate-50 p-2 rounded border border-slate-200">
+              <div class="text-slate-500 text-[9px] uppercase">Status</div>
+              <div class="font-bold text-slate-800 mt-0.5">${run.status || 'DONE'}</div>
+            </div>
+            <div class="bg-slate-50 p-2 rounded border border-slate-200">
+              <div class="text-slate-500 text-[9px] uppercase">Mode / Engine</div>
+              <div class="font-bold text-sky-700 mt-0.5">${run.mode ? run.mode.toUpperCase() : 'DEV'} / ${run.engine || 'AGY'}</div>
+            </div>
+            <div class="bg-slate-50 p-2 rounded border border-slate-200">
+              <div class="text-slate-500 text-[9px] uppercase">Duration</div>
+              <div class="font-bold text-emerald-700 mt-0.5">${run.duration_seconds ? run.duration_seconds.toFixed(1) + 's' : (run.metrics?.char_count ? run.metrics.char_count + ' chars' : '-')}</div>
+            </div>
+            <div class="bg-slate-50 p-2 rounded border border-slate-200">
+              <div class="text-slate-500 text-[9px] uppercase">Model</div>
+              <div class="font-bold text-amber-800 mt-0.5">${run.model || '-'}</div>
+            </div>
+            <div class="bg-slate-50 p-2 rounded border border-slate-200">
+              <div class="text-slate-500 text-[9px] uppercase">Tokens</div>
+              <div class="font-bold text-sky-700 mt-0.5">${run.tokens && run.tokens.total ? run.tokens.total.toLocaleString() + ' tok' : '-'}</div>
+            </div>
+          </div>
+          ${run.tokens && run.tokens.total ? `
+            <div class="text-[10px] text-slate-500 -mt-1">
+              in: <span class="font-semibold text-slate-700">${(run.tokens.input || 0).toLocaleString()}</span>
+              &nbsp;·&nbsp;out: <span class="font-semibold text-slate-700">${(run.tokens.output || 0).toLocaleString()}</span>
+            </div>
+          ` : ''}
+
+          ${run.summary ? `
+            <div class="mt-1.5">
+              <span class="text-slate-500 text-[10px] uppercase font-semibold block mb-0.5">Execution Summary:</span>
+              <div data-scroll-id="execution-summary" class="bg-slate-50 border border-slate-200 rounded p-2 text-[11px] text-slate-700 font-sans leading-relaxed whitespace-pre-wrap max-h-40 overflow-y-auto">
+                ${escapeHtml(run.summary)}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      // 2. Stage-Specific Artifacts & Output
+      if (stageKey === 'application') {
+        html += renderApplicationRunArtifacts(run);
+      } else if (stageKey === 'resume') {
+        html += renderResumeRunArtifacts(run);
+      } else if (stageKey === 'cold_mail') {
+        html += renderOutreachRunArtifacts(run);
+      } else if (stageKey === 'enrichment') {
+        html += renderEnrichmentRunArtifacts(run);
+      } else if (stageKey === 'filter') {
+        html += renderFilterRunArtifacts(run);
+      } else if (stageKey === 'scrape') {
+        html += renderScrapeRunArtifacts(run);
+      }
+
+      renderPreservingScroll(container, html);
+    }
+
+    // Artifacts Renderers
+    function renderApplicationRunArtifacts(run) {
+      let html = '';
+      if (run.review_screenshot) {
+        html += `
+          <div class="bg-white border border-slate-200 rounded-lg p-3 space-y-2 shadow-2xs">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+                <span>📸 Review Page Screenshot</span>
+              </h3>
+              <button onclick="openScreenshotLightbox('${run.review_screenshot}')" class="text-[10px] text-sky-600 hover:text-sky-800 font-semibold cursor-pointer">
+                🔍 Click to Expand
+              </button>
+            </div>
+            <div class="relative group cursor-pointer overflow-hidden rounded border border-slate-200 bg-slate-100 max-h-56" onclick="openScreenshotLightbox('${run.review_screenshot}')">
+              <img src="${run.review_screenshot}" alt="Review Screenshot" class="w-full object-contain max-h-56 transition group-hover:scale-101" />
+            </div>
+          </div>
+        `;
+      }
+
+      if (run.artifacts && run.artifacts.length > 0) {
+        html += `
+          <div class="bg-white border border-slate-200 rounded-lg p-3 space-y-2 shadow-2xs">
+            <h3 class="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+              <span>📦 Produced Artifacts & Logs (${run.artifacts.length})</span>
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              ${run.artifacts.map(a => `
+                <a href="${a.url || '#'}" target="_blank" class="p-2 rounded border border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition flex items-center justify-between group">
+                  <div class="flex items-center gap-1.5 overflow-hidden">
+                    <span class="text-sm">${getFileIcon(a.type, a.name)}</span>
+                    <span class="font-mono text-[11px] text-slate-700 truncate">${escapeHtml(a.name)}</span>
+                  </div>
+                  <span class="text-[9px] text-slate-400 group-hover:text-sky-600 font-bold ml-1 flex-shrink-0">&nearr;</span>
+                </a>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      if (run.profile_snapshot) {
+        const p = run.profile_snapshot;
+        html += `
+          <div class="bg-white border border-slate-200 rounded-lg p-3 space-y-2 shadow-2xs">
+            <h3 class="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+              <span>👤 Injected Candidate Facts</span>
+            </h3>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
+              <div class="bg-slate-50 p-1.5 rounded border border-slate-200"><span class="text-slate-400 block text-[9px]">NAME:</span><span class="font-semibold text-slate-800">${p.full_name || '-'}</span></div>
+              <div class="bg-slate-50 p-1.5 rounded border border-slate-200"><span class="text-slate-400 block text-[9px]">EMAIL:</span><span class="font-semibold text-slate-800 truncate block">${p.email || '-'}</span></div>
+              <div class="bg-slate-50 p-1.5 rounded border border-slate-200"><span class="text-slate-400 block text-[9px]">PHONE:</span><span class="font-semibold text-slate-800">${p.phone || '-'}</span></div>
+              <div class="bg-slate-50 p-1.5 rounded border border-slate-200"><span class="text-slate-400 block text-[9px]">EXP:</span><span class="font-semibold text-slate-800">${p.years_of_experience ? p.years_of_experience + ' Years' : '2 Years'}</span></div>
+              <div class="bg-slate-50 p-1.5 rounded border border-slate-200"><span class="text-slate-400 block text-[9px]">LOCATION:</span><span class="font-semibold text-slate-800">${p.city || 'Bengaluru'}, ${p.country || 'India'}</span></div>
+              <div class="bg-slate-50 p-1.5 rounded border border-slate-200"><span class="text-slate-400 block text-[9px]">NOTICE:</span><span class="font-semibold text-slate-800">${p.notice_period || 'Immediate / 30d'}</span></div>
+            </div>
+          </div>
+        `;
+      }
+      return html;
+    }
+
+    function renderResumeRunArtifacts(run) {
+      const gdoc = run.artifacts?.find(a => a.type === 'gdoc');
+      const pdf = run.artifacts?.find(a => a.type === 'pdf');
+      const driveUrl = run.data?.resume_drive_url || (gdoc ? gdoc.url : null);
+
+      return `
+        <div class="bg-white border border-slate-200 rounded-lg p-3 space-y-3 shadow-2xs">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+              <span>📄 Tailored Resume Assets</span>
+            </h3>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">Zero Brackets Verified</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${driveUrl ? `
+              <a href="${driveUrl}" target="_blank" class="p-3 rounded-lg border border-sky-200 bg-sky-50/50 hover:bg-sky-50 hover:border-sky-300 transition flex items-center justify-between group shadow-2xs">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded bg-sky-100 flex items-center justify-center text-base">🌐</div>
+                  <div>
+                    <h4 class="font-bold text-slate-900 text-xs group-hover:text-sky-700">Open in Google Docs</h4>
+                    <p class="text-[10px] text-slate-500">Live cloud master document with tailored keywords</p>
+                  </div>
+                </div>
+                <span class="text-sky-600 font-bold">&nearr;</span>
+              </a>
+            ` : ''}
+
+            ${pdf?.url ? `
+              <a href="${pdf.url}" target="_blank" class="p-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300 transition flex items-center justify-between group shadow-2xs">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded bg-rose-50 flex items-center justify-center text-base">📄</div>
+                  <div>
+                    <h4 class="font-bold text-slate-900 text-xs group-hover:text-rose-700">Direct PDF Download</h4>
+                    <p class="text-[10px] text-slate-500">Official export ready for ATS attachments</p>
+                  </div>
+                </div>
+                <span class="text-slate-400 group-hover:text-slate-700 font-bold">&darr;</span>
+              </a>
+            ` : ''}
+          </div>
+
+          <div class="border-t border-slate-100 pt-2 text-[11px] text-slate-500 flex items-center justify-between">
+            <span>Template Subtype: <strong class="text-slate-800">${escapeHtml(run.template_name || 'Standard ATS')}</strong></span>
+            <span>Storage Mode: <strong class="text-emerald-700">100% Cloud (Docs & Drive)</strong></span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOutreachRunArtifacts(run) {
+      const data = run.data || {};
+      return `
+        <div class="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5 shadow-2xs">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+              <span>✉️ Outreach Email Draft</span>
+            </h3>
+            <span class="text-[10px] font-mono text-slate-400">Gmail Draft ID: ${data.appscript_draft_id || 'Auto'}</span>
+          </div>
+
+          <div class="space-y-1 text-[11px]">
+            <div class="flex items-center gap-2"><span class="text-slate-400 font-semibold">TO:</span><span class="font-bold text-slate-800">${escapeHtml(data.recipient_name || 'Hiring Manager')} &lt;${escapeHtml(data.recipient_email || 'email@company.com')}&gt;</span></div>
+            <div class="flex items-center gap-2"><span class="text-slate-400 font-semibold">SUBJECT:</span><span class="font-bold text-sky-700">${escapeHtml(data.subject || 'Application Inquiry')}</span></div>
+          </div>
+
+          <div data-scroll-id="outreach-body" class="bg-slate-50 border border-slate-200 rounded p-2.5 text-[11px] text-slate-800 font-sans leading-relaxed whitespace-pre-wrap max-h-56 overflow-y-auto">
+            ${escapeHtml(data.body_text || data.body_html || 'No email body recorded.')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderEnrichmentRunArtifacts(run) {
+      const data = run.data || {};
+      const recruiters = data.recruiters || [];
+      const errorStatuses = ['SCOUT_ERROR', 'NOT_EXPOSED', 'UNKNOWN_COMPANY'];
+      const isError = errorStatuses.includes((run.status || '').toUpperCase());
+
+      if (isError) {
+        const colorMap = {
+          'SCOUT_ERROR': 'rose',
+          'NOT_EXPOSED': 'amber',
+          'UNKNOWN_COMPANY': 'amber'
+        };
+        const col = colorMap[run.status?.toUpperCase()] || 'rose';
+        return `
+          <div class="bg-white border border-${col}-200 rounded-lg p-3 space-y-2.5 shadow-2xs">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-${col}-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+                <span>${run.status === 'SCOUT_ERROR' ? '❌' : '⚠️'} Enrichment: ${run.status}</span>
+              </h3>
+              <span class="text-[10px] text-slate-500 font-mono">${run.timestamp ? new Date(run.timestamp).toLocaleString() : 'N/A'}</span>
+            </div>
+            <div class="bg-${col}-50 border border-${col}-200 rounded p-3 text-[11px] text-${col}-800 leading-relaxed whitespace-pre-wrap">
+              ${escapeHtml(data.reason || run.summary || 'No error details recorded.')}
+            </div>
+            ${run.status === 'SCOUT_ERROR' ? `<p class="text-[10px] text-slate-500">Click <strong>👥 Re-scout</strong> above to retry.</p>` : ''}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5 shadow-2xs">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+              <span>👥 Discovered Contacts (${recruiters.length})</span>
+            </h3>
+            <span class="text-[10px] text-slate-500 font-mono">${data.domain || 'Domain Scouted'}</span>
+          </div>
+
+          <div data-scroll-id="enrichment-recruiters" class="space-y-1.5 max-h-64 overflow-y-auto">
+            ${recruiters.length === 0 ? '<div class="text-slate-400 text-xs p-4 text-center">No contacts discovered yet.</div>' : recruiters.map(r => `
+              <div class="p-2 rounded border border-slate-200 bg-slate-50 flex items-center justify-between">
+                <div>
+                  <div class="font-bold text-slate-900 text-xs">${escapeHtml(r.name || 'Recruiter')}</div>
+                  <div class="text-[10px] text-slate-500">${escapeHtml(r.title || 'Technical Recruiter')}</div>
+                </div>
+                ${r.email ? `<span class="font-mono text-[10px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">${escapeHtml(r.email)}</span>` : '<span class="text-[9px] text-slate-400">No email found</span>'}
+              </div>
+            `).join('')}
+          </div>
+          ${data.reason ? `<p class="text-[10px] text-slate-500 border-t border-slate-100 pt-2">${escapeHtml(data.reason)}</p>` : ''}
+        </div>
+      `;
+    }
+
+    function renderFilterRunArtifacts(run) {
+      const data = run.data || {};
+      return `
+        <div class="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5 shadow-2xs">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+              <span>🎯 AI Suitability Evaluation</span>
+            </h3>
+            <span class="text-xs font-bold px-2 py-0.5 rounded ${run.status === 'YES' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}">${run.status}</span>
+          </div>
+          <p class="text-[11px] text-slate-700 leading-relaxed bg-slate-50 p-2.5 rounded border border-slate-200">${escapeHtml(data.reason || 'No explanation recorded.')}</p>
+        </div>
+      `;
+    }
+
+    function renderScrapeRunArtifacts(run) {
+      if (run.status === 'FAILED') {
+        return `
+          <div class="bg-white border border-rose-200 rounded-lg p-3 space-y-2.5 shadow-2xs">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-rose-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+                <span>❌ Scrape Failed</span>
+              </h3>
+              <span class="text-[10px] text-slate-500 font-mono">${run.timestamp ? new Date(run.timestamp).toLocaleString() : 'N/A'}</span>
+            </div>
+            <div class="bg-rose-50 border border-rose-200 rounded p-3 text-[11px] text-rose-800 leading-relaxed whitespace-pre-wrap">
+              ${escapeHtml(run.data?.error_message || run.summary || 'Unknown scrape error.')}
+            </div>
+            <p class="text-[10px] text-slate-500">Click <strong>🔄 Re-scrape</strong> above to retry. Previous JD content (if any) is preserved.</p>
+          </div>
+        `;
+      }
+
+      const jrdHtml = run.data?.jrd_html;
+      const bodyContent = jrdHtml
+        ? `<div class="jrd-formatted">${jrdHtml}</div>`
+        : `<div class="whitespace-pre-wrap">${escapeHtml(run.data?.jrd_text || 'No job description text recorded.')}</div>`;
+
+      return `
+        <div class="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5 shadow-2xs">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+              <span>📝 Full Scraped Job Description</span>
+            </h3>
+            <span class="text-[10px] text-slate-500 font-mono">${run.metrics?.char_count || 0} characters</span>
+          </div>
+
+          <div data-scroll-id="scrape-jrd-text" class="bg-white border border-slate-200 rounded p-3 max-h-80 overflow-y-auto text-[12px] text-slate-800 leading-relaxed selection:bg-sky-200">
+            ${bodyContent}
+          </div>
+        </div>
+      `;
+    }
+
+    function getFileIcon(type, name) {
+      if (type === 'image' || name.endsWith('.png')) return '🖼️';
+      if (type === 'pdf' || name.endsWith('.pdf')) return '📄';
+      if (type === 'log' || name.endsWith('.log')) return '📜';
+      if (type === 'jsonl' || name.endsWith('.jsonl')) return '🗂️';
+      if (name.endsWith('.md')) return '📝';
+      return '📦';
+    }
+
+    // -----------------------------------------------------------------
+    // RAW DB & REDIS DEBUGGER VIEW
+    // -----------------------------------------------------------------
+    async function fetchRawDbData(forceRefresh = false) {
+      if (!selectedJobId) return;
+      const output = document.getElementById('raw-json-output');
+      if (forceRefresh) output.textContent = 'Fetching fresh database records...';
+      try {
+        const res = await fetch(`/api/jobs/${selectedJobId}/raw-db`);
+        const data = await res.json();
+        currentRawDbData = data;
+        renderRawTable();
+      } catch (e) {
+        output.textContent = `Error fetching raw DB data: ${e}`;
+      }
+    }
+
+    function setRawTable(tableName) {
+      activeRawTable = tableName;
+      document.querySelectorAll('.raw-tab').forEach(b => {
+        b.className = 'raw-tab px-2 py-0.5 rounded bg-white text-slate-600 hover:bg-slate-50 border border-slate-200 cursor-pointer';
+      });
+      const activeBtn = document.getElementById(`subtab-raw-${tableName}`);
+      if (activeBtn) {
+        activeBtn.className = 'raw-tab active px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-300 font-semibold cursor-pointer shadow-2xs';
+      }
+      renderRawTable();
+    }
+
+    function renderRawTable() {
+      const output = document.getElementById('raw-json-output');
+      if (!currentRawDbData) {
+        output.textContent = 'No database record loaded.';
+        return;
+      }
+
+      let displayData = currentRawDbData;
+      if (activeRawTable !== 'all') {
+        displayData = currentRawDbData[activeRawTable] ?? null;
+      }
+
+      output.textContent = JSON.stringify(displayData, null, 2);
+    }
+
+    function copyCurrentInspectorContent() {
+      let content = '';
+      if (activeInspectorMode === 'debug') {
+        content = document.getElementById('raw-json-output').textContent;
+      } else {
+        content = JSON.stringify(currentJobTelemetry, null, 2);
+      }
+      navigator.clipboard.writeText(content).then(() => {
+        showToast('JSON copied to clipboard!', 'success');
+      }).catch(() => {
+        showToast('Failed to copy to clipboard', 'error');
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // LIGHTBOX FOR SCREENSHOTS
+    // -----------------------------------------------------------------
+    function openScreenshotLightbox(url) {
+      const lb = document.getElementById('screenshot-lightbox');
+      const img = document.getElementById('lightbox-img');
+      img.src = url;
+      lb.classList.remove('hidden');
+    }
+
+    function closeScreenshotLightbox() {
+      document.getElementById('screenshot-lightbox').classList.add('hidden');
+    }
+
+    // -----------------------------------------------------------------
+    // PAUSE & RESUME LIFECYCLE CONTROLS
+    // -----------------------------------------------------------------
+    async function togglePauseJob(jobId, currentStatus) {
+      if (currentStatus === 'PAUSED' || currentStatus === 'ERRORED') {
+        await resumeJob(jobId);
+      } else {
+        await pauseJob(jobId);
+      }
+    }
+
+    async function togglePauseCurrentJob() {
+      if (!selectedJobId) return;
+      const job = allJobs.find(j => j.id === selectedJobId);
+      const curStatus = (job?.pipeline_status || job?.status || 'PAUSED').toUpperCase();
+      await togglePauseJob(selectedJobId, curStatus);
+    }
+
+    async function pauseJob(jobId) {
+      showToast('Pausing job pipeline...', 'info');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/pause`, { method: 'POST' });
+        const data = await res.json();
+        showToast('Pipeline PAUSED. In-flight node completes, subsequent nodes halt.', 'info');
+        await loadAllJobs(false);
+        if (selectedJobId === jobId) selectJob(jobId);
+      } catch (e) {
+        showToast(`Error pausing job: ${e}`, 'error');
+      }
+    }
+
+    async function resumeJob(jobId) {
+      showToast('Resuming job pipeline autonomously...', 'info');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/resume`, { method: 'POST' });
+        const data = await res.json();
+        showToast('Pipeline RESUMED to PROCESSING. Next eligible node is executing!', 'success');
+        await loadAllJobs(false);
+        if (selectedJobId === jobId) selectJob(jobId);
+      } catch (e) {
+        showToast(`Error resuming job: ${e}`, 'error');
+      }
+    }
+
+    async function pauseAllJobs() {
+      if (!confirm('Are you sure you want to pause all active job pipelines?')) return;
+      showToast('Pausing all active pipelines...', 'info');
+      try {
+        const res = await fetch('/api/jobs/pause-all', { method: 'POST' });
+        const data = await res.json();
+        showToast('All non-complete jobs set to PAUSED.', 'info');
+        await loadAllJobs(false);
+        if (selectedJobId) selectJob(selectedJobId);
+      } catch (e) {
+        showToast(`Error pausing all jobs: ${e}`, 'error');
+      }
+    }
+
+    async function resumeAllJobs() {
+      if (!confirm('Resume all paused jobs? Nodes will autonomously pick up and process in order.')) return;
+      showToast('Resuming all paused jobs...', 'info');
+      try {
+        const res = await fetch('/api/jobs/resume-all', { method: 'POST' });
+        const data = await res.json();
+        showToast(`Resumed ${data.resumed_count ?? 'all'} jobs to PROCESSING!`, 'success');
+        await loadAllJobs(false);
+        if (selectedJobId) selectJob(selectedJobId);
+      } catch (e) {
+        showToast(`Error resuming all jobs: ${e}`, 'error');
+      }
+    }
+
+    // Auto refresh active pipelines every 5 seconds if any job is PROCESSING
+    setInterval(async () => {
+      const hasProcessing = allJobs.some(j => (j.pipeline_status || j.status) === 'PROCESSING');
+      if (hasProcessing) {
+        await loadAllJobs(false);
+      }
+    }, 5000);
+
+    function markStageInFlight(jobId, stageKey) {
+      const actionKey = `${jobId}_${stageKey}`;
+      inFlightStageActions.add(actionKey);
+      renderJobsList(allJobs);
+      if (selectedJobId === jobId && currentJobTelemetry?.job) {
+        updateDagNodes(currentJobTelemetry.job);
+        renderStageInspector();
+      }
+      return actionKey;
+    }
+
+    async function finishStageInFlight(actionKey, jobId, stageKey) {
+      inFlightStageActions.delete(actionKey);
+      await loadAllJobs(false);
+      selectedStageKey = stageKey;
+      await selectJob(jobId);
+      selectStageNode(stageKey);
+    }
+
+    // -----------------------------------------------------------------
+    // ON-DEMAND STAGE TRIGGERS (SINGLE CLICK & CASCADE)
+    // -----------------------------------------------------------------
+    async function triggerScrapeJob(jobId) {
+      const actionKey = markStageInFlight(jobId, 'scrape');
+      showToast('Triggering JD re-scrape from LinkedIn...', 'info');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/fetch-detail`, { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showToast(`Scrape complete: ${data.jrd_length || 0} chars extracted!`, 'success');
+        } else {
+          showToast(`Scrape failed [${data.reason || 'error'}]: ${data.message || 'Unknown error'}`, 'error');
+        }
+      } catch (e) {
+        showToast(`Scrape failed: ${e}`, 'error');
+      } finally {
+        await finishStageInFlight(actionKey, jobId, 'scrape');
+      }
+    }
+
+    async function triggerFilterJob(jobId) {
+      const actionKey = markStageInFlight(jobId, 'filter');
+      showToast('Running AI Fit Filter evaluation...', 'info');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/filter`, { method: 'POST' });
+        const data = await res.json();
+        showToast(`Filter evaluated: ${data.decision} (${data.company_tier || data.reason})`, 'success');
+      } catch (e) {
+        showToast(`Filter failed: ${e}`, 'error');
+      } finally {
+        await finishStageInFlight(actionKey, jobId, 'filter');
+      }
+    }
+
+    async function triggerEnrichJob(jobId) {
+      const actionKey = markStageInFlight(jobId, 'enrichment');
+      showToast('Scouting recruiters & Hunter.io emails...', 'info');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/enrich-recruiters`, { method: 'POST' });
+        const data = await res.json();
+        const state = data.enrichment_state || data.status || 'done';
+        if (data.status === 'error' && !data.enrichment_state) {
+          showToast(`Enrichment error: ${data.message || 'Unknown'}`, 'error');
+        } else {
+          showToast(`Scout finished: ${state} — ${data.contacts_count || 0} contact(s), ${data.emails_found || 0} email(s)`, 'success');
+        }
+      } catch (e) {
+        showToast(`Enrichment failed: ${e}`, 'error');
+      } finally {
+        await finishStageInFlight(actionKey, jobId, 'enrichment');
+      }
+    }
+
+    async function triggerTailorJob(jobId) {
+      const actionKey = markStageInFlight(jobId, 'resume');
+      showToast('Generating bracket-free Google Docs ATS resume...', 'info');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/tailor-resume`, { method: 'POST' });
+        const data = await res.json();
+        showToast(`Resume tailored: ${data.template_name || 'Cloud Master'} ready!`, 'success');
+      } catch (e) {
+        showToast(`Resume tailoring failed: ${e}`, 'error');
+      } finally {
+        await finishStageInFlight(actionKey, jobId, 'resume');
+      }
+    }
+
+    async function triggerColdMailJob(jobId) {
+      const actionKey = markStageInFlight(jobId, 'cold_mail');
+      showToast('Drafting personalized outreach in Gmail...', 'info');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/draft-cold-mail`, { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'error') {
+          showToast(`Cold mail draft failed: ${data.message || 'Unknown error'}`, 'error');
+        } else if (data.status === 'already_drafted') {
+          showToast('A draft already exists for this job — skipped duplicate draft.', 'info');
+        } else if (data.status === 'skipped') {
+          showToast(data.message || 'Cold mail drafting was skipped.', 'info');
+        } else {
+          showToast(`Cold mail drafted for ${data.recipient_name || 'Recruiter'}!`, 'success');
+        }
+      } catch (e) {
+        showToast(`Cold mail draft failed: ${e}`, 'error');
+      } finally {
+        await finishStageInFlight(actionKey, jobId, 'cold_mail');
+      }
+    }
+
+    async function triggerApplyJob(jobId, force = true) {
+      const actionKey = markStageInFlight(jobId, 'application');
+      showToast(`Enqueuing autonomous CDP application (Mode: ${globalMode.toUpperCase()})...`, 'info');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/enqueue-application?force=${force}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showToast(`Application queued as ${data.task_id} (force=${data.forced})!`, 'success');
+        } else if (data.status === 'skipped') {
+          showToast(`⏭️ Skipped: ${data.reason?.split(':')[0] || 'Job skipped by policy'}`, 'info');
+        } else {
+          showToast(`Apply queue notice: ${data.message || 'Queued'}`, 'info');
+        }
+      } catch (e) {
+        showToast(`Application enqueue failed: ${e}`, 'error');
+      } finally {
+        await finishStageInFlight(actionKey, jobId, 'application');
+      }
+    }
+
+    async function triggerCascadeCurrentJob() {
+      if (!selectedJobId) return;
+      showToast('Executing full cascade pipeline...', 'info');
+      try {
+        const res = await fetch(`/api/jobs/${selectedJobId}/run-cascade`, { method: 'POST' });
+        const data = await res.json();
+        showToast('Full cascade pipeline initiated!', 'success');
+        await loadAllJobs(false);
+        selectJob(selectedJobId);
+      } catch (e) {
+        showToast(`Cascade error: ${e}`, 'error');
+      }
+    }
+
+    async function triggerForceApplyCurrentJob() {
+      if (!selectedJobId) return;
+      await triggerApplyJob(selectedJobId, true);
+    }
+
+    // -----------------------------------------------------------------
+    // TOAST NOTIFICATION UTILITY
+    // -----------------------------------------------------------------
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-800 text-white border-emerald-600',
+        error: 'bg-rose-800 text-white border-rose-600',
+        info: 'bg-slate-800 text-white border-slate-600'
+      };
+      toast.className = `pointer-events-auto px-3 py-1.5 rounded border shadow-lg text-[11px] font-medium transition-all duration-300 transform translate-y-2 opacity-0 flex items-center gap-1.5 ${colors[type] || colors.info}`;
+      toast.innerHTML = `
+        <span>${type === 'success' ? '✅' : type === 'error' ? '❌' : 'ℹ️'}</span>
+        <span>${escapeHtml(message)}</span>
+      `;
+      container.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 250);
+      }, 3500);
+    }
+
+    // Replaces a container's innerHTML while preserving scroll position —
+    // both the container's own scroll and any inner scrollable descendants
+    // tagged with data-scroll-id="...". Use this instead of a bare
+    // `container.innerHTML = html` whenever the container (or a scrollable
+    // box inside it) is rebuilt on a polling/refresh cycle, otherwise the
+    // user's scroll position silently resets to the top every tick.
+    function renderPreservingScroll(container, html) {
+      const outerScrollTop = container.scrollTop;
+      const outerScrollLeft = container.scrollLeft;
+      const innerScroll = {};
+      container.querySelectorAll('[data-scroll-id]').forEach(el => {
+        innerScroll[el.getAttribute('data-scroll-id')] = el.scrollTop;
+      });
+
+      container.innerHTML = html;
+
+      container.scrollTop = outerScrollTop;
+      container.scrollLeft = outerScrollLeft;
+      container.querySelectorAll('[data-scroll-id]').forEach(el => {
+        const id = el.getAttribute('data-scroll-id');
+        if (id in innerScroll) el.scrollTop = innerScroll[id];
+      });
+    // -----------------------------------------------------------------
+    // MANUAL ENQUEUE & MIDDLE-STAGE INGESTION CONTROLLER
+    // -----------------------------------------------------------------
+    function openManualEnqueueModal() {
+      document.getElementById('manual-enqueue-modal').classList.remove('hidden');
+    }
+
+    function closeManualEnqueueModal() {
+      document.getElementById('manual-enqueue-modal').classList.add('hidden');
+    }
+
+    function switchEnqueueTab(tab) {
+      const btnIngest = document.getElementById('tab-btn-ingest');
+      const btnDirect = document.getElementById('tab-btn-direct');
+      const contentIngest = document.getElementById('tab-content-ingest');
+      const contentDirect = document.getElementById('tab-content-direct');
+
+      if (tab === 'ingest') {
+        btnIngest.className = 'px-3 py-1.5 font-bold rounded-t text-sky-300 border-b-2 border-sky-400 bg-slate-800 cursor-pointer';
+        btnDirect.className = 'px-3 py-1.5 font-semibold rounded-t text-slate-400 hover:text-slate-200 cursor-pointer';
+        contentIngest.classList.remove('hidden');
+        contentDirect.classList.add('hidden');
+      } else {
+        btnDirect.className = 'px-3 py-1.5 font-bold rounded-t text-emerald-300 border-b-2 border-emerald-400 bg-slate-800 cursor-pointer';
+        btnIngest.className = 'px-3 py-1.5 font-semibold rounded-t text-slate-400 hover:text-slate-200 cursor-pointer';
+        contentDirect.classList.remove('hidden');
+        contentIngest.classList.add('hidden');
+      }
+    }
+
+    async function submitManualJob() {
+      const company = document.getElementById('enqueue-company').value.trim();
+      const title = document.getElementById('enqueue-title').value.trim();
+      if (!company || !title) {
+        showToast('Company name and job title are required', 'error');
+        return;
+      }
+      const payload = {
+        company: company,
+        title: title,
+        apply_url: document.getElementById('enqueue-apply-url').value.trim(),
+        location: document.getElementById('enqueue-location').value.trim(),
+        jd_text: document.getElementById('enqueue-jd').value.trim(),
+        target_stage: document.getElementById('enqueue-target-stage').value,
+        run_stage: document.getElementById('enqueue-run-now').checked
+      };
+
+      showToast('Creating and enqueuing job...', 'info');
+      try {
+        const res = await fetch('/api/jobs/manual-create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showToast(`Job created & routed to ${payload.target_stage.toUpperCase()}!`, 'success');
+          closeManualEnqueueModal();
+          document.getElementById('enqueue-company').value = '';
+          document.getElementById('enqueue-title').value = '';
+          document.getElementById('enqueue-apply-url').value = '';
+          document.getElementById('enqueue-location').value = '';
+          document.getElementById('enqueue-jd').value = '';
+          await loadAllJobs(false);
+          if (data.job_id) selectJob(data.job_id);
+        } else {
+          showToast(`Failed: ${data.message || data.detail || 'Error'}`, 'error');
+        }
+      } catch (e) {
+        showToast(`Error creating job: ${e}`, 'error');
+      }
+    }
+
+    async function submitDirectApply() {
+      const portalUrl = document.getElementById('direct-portal-url').value.trim();
+      const company = document.getElementById('direct-company').value.trim();
+      if (!portalUrl || !company) {
+        showToast('Application portal URL and company name are required', 'error');
+        return;
+      }
+      const payload = {
+        portal_url: portalUrl,
+        company_name: company,
+        job_title: document.getElementById('direct-title').value.trim(),
+        resume_url: document.getElementById('direct-resume-url').value.trim() || null,
+        mode: document.getElementById('direct-mode').value
+      };
+
+      showToast('Enqueuing direct CDP application task...', 'info');
+      try {
+        const res = await fetch('/api/application/enqueue-direct', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showToast(`CDP application task queued! Task ID: ${data.task_id}`, 'success');
+          closeManualEnqueueModal();
+          document.getElementById('direct-portal-url').value = '';
+          document.getElementById('direct-company').value = '';
+          document.getElementById('direct-title').value = '';
+          document.getElementById('direct-resume-url').value = '';
+          await loadAllJobs(false);
+        } else {
+          showToast(`Failed: ${data.message || data.detail || 'Error'}`, 'error');
+        }
+      } catch (e) {
+        showToast(`Error enqueuing application: ${e}`, 'error');
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // FILTER OVERRIDE CONTROLLER
+    // -----------------------------------------------------------------
+    function openOverrideFilterModal(jobId) {
+      document.getElementById('override-filter-job-id').value = jobId;
+      document.getElementById('override-filter-modal').classList.remove('hidden');
+    }
+
+    function closeOverrideFilterModal() {
+      document.getElementById('override-filter-modal').classList.add('hidden');
+    }
+
+    async function submitFilterOverride() {
+      const jobId = document.getElementById('override-filter-job-id').value;
+      const decision = document.querySelector('input[name="override-decision"]:checked')?.value || 'YES';
+      const tier = document.getElementById('override-tier').value;
+      const reason = document.getElementById('override-reason').value.trim() || 'Manual user override';
+
+      showToast(`Applying manual filter override: ${decision}...`, 'info');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/override-filter`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ decision, matched_tier: tier, reason })
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showToast(`Filter overridden to ${decision} (${tier})!`, 'success');
+          closeOverrideFilterModal();
+          await loadAllJobs(false);
+          if (selectedJobId === jobId) selectJob(jobId);
+        } else {
+          showToast(`Override failed: ${data.message || data.detail || 'Error'}`, 'error');
+        }
+      } catch (e) {
+        showToast(`Error: ${e}`, 'error');
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // MANUAL CONTACT ENTRY CONTROLLER
+    // -----------------------------------------------------------------
+    function openManualContactModal(jobId) {
+      document.getElementById('manual-contact-job-id').value = jobId;
+      document.getElementById('manual-contact-name').value = '';
+      document.getElementById('manual-contact-email').value = '';
+      document.getElementById('manual-contact-role').value = '';
+      document.getElementById('manual-contact-linkedin').value = '';
+      document.getElementById('manual-contact-modal').classList.remove('hidden');
+    }
+
+    function closeManualContactModal() {
+      document.getElementById('manual-contact-modal').classList.add('hidden');
+    }
+
+    async function submitManualContact() {
+      const jobId = document.getElementById('manual-contact-job-id').value;
+      const name = document.getElementById('manual-contact-name').value.trim();
+      if (!name) {
+        showToast('Contact name is required', 'error');
+        return;
+      }
+      const payload = {
+        name: name,
+        email: document.getElementById('manual-contact-email').value.trim(),
+        role: document.getElementById('manual-contact-role').value.trim(),
+        linkedin_url: document.getElementById('manual-contact-linkedin').value.trim()
+      };
+
+      showToast('Saving recruiter contact...', 'info');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/manual-contact`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showToast('Recruiter contact added & job enriched!', 'success');
+          closeManualContactModal();
+          await loadAllJobs(false);
+          if (selectedJobId === jobId) selectJob(jobId);
+        } else {
+          showToast(`Failed: ${data.message || data.detail || 'Error'}`, 'error');
+        }
+      } catch (e) {
+        showToast(`Error: ${e}`, 'error');
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // ATTACH RESUME PDF CONTROLLER
+    // -----------------------------------------------------------------
+    function openAttachResumeModal(jobId) {
+      document.getElementById('attach-resume-job-id').value = jobId;
+      document.getElementById('attach-resume-url').value = '';
+      document.getElementById('attach-resume-notes').value = '';
+      document.getElementById('attach-resume-modal').classList.remove('hidden');
+    }
+
+    function closeAttachResumeModal() {
+      document.getElementById('attach-resume-modal').classList.add('hidden');
+    }
+
+    async function submitAttachResume() {
+      const jobId = document.getElementById('attach-resume-job-id').value;
+      const resumeUrl = document.getElementById('attach-resume-url').value.trim();
+      if (!resumeUrl) {
+        showToast('Resume PDF URL or path is required', 'error');
+        return;
+      }
+      const payload = {
+        resume_url: resumeUrl,
+        notes: document.getElementById('attach-resume-notes').value.trim()
+      };
+
+      showToast('Attaching resume PDF...', 'info');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/attach-resume`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showToast('Custom resume attached successfully!', 'success');
+          closeAttachResumeModal();
+          await loadAllJobs(false);
+          if (selectedJobId === jobId) selectJob(jobId);
+        } else {
+          showToast(`Failed: ${data.message || data.detail || 'Error'}`, 'error');
+        }
+      } catch (e) {
+        showToast(`Error: ${e}`, 'error');
+      }
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>

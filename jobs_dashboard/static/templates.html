@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cold Mail Templates — Job Ecosystem</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    .tab-btn.active { background: #0ea5e9; color: #fff; border-color: #0284c7; }
+    .tab-btn { transition: all 0.15s; }
+    .preview-frame { background: #fff; border-radius: 6px; }
+    textarea { resize: vertical; }
+    .toast { animation: slideIn 0.2s ease; }
+    @keyframes slideIn { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+  <!-- Header -->
+  <header class="bg-slate-800 border-b border-slate-700 px-4 py-3 flex items-center justify-between sticky top-0 z-40">
+    <div class="flex items-center gap-3">
+      <a href="/" class="text-slate-400 hover:text-slate-200 text-sm transition">← Dashboard</a>
+      <span class="text-slate-600">|</span>
+      <h1 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+        ✉️ Cold Mail Templates
+        <span class="text-[10px] font-normal px-2 py-0.5 rounded-full bg-sky-900/60 text-sky-300 border border-sky-700">Live Edit</span>
+      </h1>
+    </div>
+    <div class="flex items-center gap-2">
+      <a href="/profile" class="text-xs px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 transition">👤 Profile Fields</a>
+      <button id="btn-save" onclick="saveTemplate()" class="text-xs px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white border border-sky-500 transition font-bold">💾 Save Changes</button>
+    </div>
+  </header>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-16 right-4 z-50 hidden"></div>
+
+  <div class="flex h-[calc(100vh-52px)] overflow-hidden">
+
+    <!-- Sidebar: Template list -->
+    <aside class="w-64 flex-shrink-0 bg-slate-800 border-r border-slate-700 flex flex-col">
+      <div class="p-3 border-b border-slate-700">
+        <p class="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1">Templates</p>
+        <p class="text-[10px] text-slate-400">Select to view &amp; edit</p>
+      </div>
+      <div id="template-list" class="flex-1 overflow-y-auto divide-y divide-slate-700/50">
+        <div class="p-4 text-slate-500 text-xs">Loading...</div>
+      </div>
+    </aside>
+
+    <!-- Main editor area -->
+    <main class="flex-1 flex flex-col overflow-hidden">
+      <!-- No selection state -->
+      <div id="empty-state" class="flex-1 flex items-center justify-center">
+        <div class="text-center text-slate-500">
+          <div class="text-4xl mb-3">✉️</div>
+          <p class="text-sm font-medium">Select a template to edit</p>
+          <p class="text-xs mt-1">Changes save to Supabase and apply immediately</p>
+        </div>
+      </div>
+
+      <!-- Editor -->
+      <div id="editor-area" class="hidden flex-1 flex flex-col overflow-hidden">
+        <!-- Editor header -->
+        <div class="p-4 border-b border-slate-700 bg-slate-800/50 flex-shrink-0">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2 mb-1">
+                <span id="edit-template-id" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-700 text-slate-400 border border-slate-600"></span>
+                <span id="edit-active-badge" class="text-[10px] px-2 py-0.5 rounded-full border font-bold"></span>
+              </div>
+              <input id="edit-name" type="text" placeholder="Template display name..."
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500" />
+            </div>
+            <label class="flex items-center gap-2 cursor-pointer flex-shrink-0">
+              <span class="text-xs text-slate-400">Active</span>
+              <input id="edit-active" type="checkbox" class="w-4 h-4 rounded accent-sky-500 cursor-pointer" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="flex items-center gap-1 px-4 pt-3 pb-0 border-b border-slate-700 flex-shrink-0 bg-slate-800/30">
+          <button onclick="switchTab('subject')" data-tab="subject" class="tab-btn active text-[11px] px-3 py-1.5 rounded-t border border-b-0 border-slate-700 bg-sky-600 text-white">Subject Line</button>
+          <button onclick="switchTab('keywords')" data-tab="keywords" class="tab-btn text-[11px] px-3 py-1.5 rounded-t border border-b-0 border-slate-700 bg-slate-700 text-slate-300">Keywords</button>
+          <button onclick="switchTab('body')" data-tab="body" class="tab-btn text-[11px] px-3 py-1.5 rounded-t border border-b-0 border-slate-700 bg-slate-700 text-slate-300">HTML Body</button>
+          <button onclick="switchTab('preview')" data-tab="preview" class="tab-btn text-[11px] px-3 py-1.5 rounded-t border border-b-0 border-slate-700 bg-slate-700 text-slate-300">Preview</button>
+        </div>
+
+        <!-- Tab panels -->
+        <div class="flex-1 overflow-y-auto p-4 space-y-3">
+
+          <!-- Subject -->
+          <div id="tab-subject" class="space-y-2">
+            <label class="text-[10px] uppercase tracking-wider text-slate-500 font-bold block">Email Subject</label>
+            <p class="text-[10px] text-slate-500">Variables: <code class="bg-slate-700 px-1 rounded">{job_title}</code> <code class="bg-slate-700 px-1 rounded">{company_name}</code></p>
+            <input id="edit-subject" type="text" placeholder="Subject line with {variables}..."
+              class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500" />
+          </div>
+
+          <!-- Keywords -->
+          <div id="tab-keywords" class="space-y-2 hidden">
+            <label class="text-[10px] uppercase tracking-wider text-slate-500 font-bold block">Match Keywords</label>
+            <p class="text-[10px] text-slate-500">Comma-separated. Used by the mailer to score and select this template for a job.</p>
+            <textarea id="edit-keywords" rows="5" placeholder="agent, rag, llamaindex, fastapi..."
+              class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 font-mono"></textarea>
+          </div>
+
+          <!-- HTML Body -->
+          <div id="tab-body" class="space-y-2 hidden">
+            <label class="text-[10px] uppercase tracking-wider text-slate-500 font-bold block">Email HTML Body</label>
+            <p class="text-[10px] text-slate-500">Variables: <code class="bg-slate-700 px-1 rounded">{recipient_first_name}</code> <code class="bg-slate-700 px-1 rounded">{company_name}</code> <code class="bg-slate-700 px-1 rounded">{job_title}</code></p>
+            <textarea id="edit-body" rows="22" placeholder="<p>Hi {recipient_first_name},</p>..."
+              class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 font-mono leading-relaxed"></textarea>
+          </div>
+
+          <!-- Preview -->
+          <div id="tab-preview" class="space-y-3 hidden">
+            <label class="text-[10px] uppercase tracking-wider text-slate-500 font-bold block">Rendered Preview</label>
+            <p class="text-[10px] text-slate-500">Sample variables applied for preview only. Real values injected at send time.</p>
+            <div class="preview-frame p-4 shadow-inner">
+              <div class="text-xs text-gray-500 mb-2 pb-2 border-b border-gray-200">
+                <span class="font-bold">Subject:</span> <span id="preview-subject" class="text-gray-800"></span>
+              </div>
+              <div id="preview-body" class="text-sm text-gray-800 leading-relaxed"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+<script>
+  let allTemplates = [];
+  let activeTemplateId = null;
+  let currentTab = 'subject';
+
+  const SAMPLE_VARS = {
+    recipient_first_name: 'Priya',
+    company_name: 'AcmeCorp',
+    job_title: 'Software Engineer II'
+  };
+
+  function showToast(msg, type = 'success') {
+    const t = document.getElementById('toast');
+    const color = type === 'success' ? 'bg-emerald-700 border-emerald-600' : type === 'error' ? 'bg-rose-700 border-rose-600' : 'bg-sky-700 border-sky-600';
+    t.innerHTML = `<div class="toast px-4 py-2 rounded text-xs font-semibold text-white border shadow-lg ${color}">${msg}</div>`;
+    t.classList.remove('hidden');
+    setTimeout(() => t.classList.add('hidden'), 3000);
+  }
+
+  async function loadTemplates() {
+    const res = await fetch('/api/cold-mailer/templates');
+    allTemplates = await res.json();
+    renderList();
+  }
+
+  function renderList() {
+    const el = document.getElementById('template-list');
+    el.innerHTML = allTemplates.map(t => `
+      <div onclick="selectTemplate('${t.template_id}')" data-tid="${t.template_id}"
+        class="p-3 cursor-pointer hover:bg-slate-700/60 transition ${activeTemplateId === t.template_id ? 'bg-slate-700 border-l-2 border-sky-500' : 'border-l-2 border-transparent'}">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-xs font-semibold text-slate-100 leading-tight">${t.name || t.template_id}</span>
+          ${t.is_active !== false ? '<span class="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-900/60 text-emerald-400 border border-emerald-700 font-bold">ON</span>' : '<span class="text-[9px] px-1.5 py-0.5 rounded-full bg-slate-700 text-slate-500 border border-slate-600 font-bold">OFF</span>'}
+        </div>
+        <p class="text-[10px] text-slate-500 mt-0.5 font-mono truncate">${t.template_id}</p>
+        <p class="text-[10px] text-slate-400 mt-1 leading-tight line-clamp-2">${(t.keywords || []).slice(0,4).join(', ')}</p>
+      </div>
+    `).join('');
+  }
+
+  function selectTemplate(tid) {
+    activeTemplateId = tid;
+    const t = allTemplates.find(x => x.template_id === tid);
+    if (!t) return;
+
+    document.getElementById('empty-state').classList.add('hidden');
+    document.getElementById('editor-area').classList.remove('hidden');
+    document.getElementById('editor-area').classList.add('flex');
+
+    document.getElementById('edit-template-id').textContent = tid;
+    document.getElementById('edit-name').value = t.name || '';
+    document.getElementById('edit-subject').value = t.subject || '';
+    document.getElementById('edit-keywords').value = (t.keywords || []).join(', ');
+    document.getElementById('edit-body').value = t.body_html || '';
+
+    const activeEl = document.getElementById('edit-active');
+    activeEl.checked = t.is_active !== false;
+    updateActiveBadge(activeEl.checked);
+    activeEl.onchange = () => updateActiveBadge(activeEl.checked);
+
+    renderList();
+    switchTab('subject');
+  }
+
+  function updateActiveBadge(on) {
+    const b = document.getElementById('edit-active-badge');
+    b.textContent = on ? 'Active' : 'Inactive';
+    b.className = on
+      ? 'text-[10px] px-2 py-0.5 rounded-full border font-bold bg-emerald-900/60 text-emerald-400 border-emerald-700'
+      : 'text-[10px] px-2 py-0.5 rounded-full border font-bold bg-slate-700 text-slate-400 border-slate-600';
+  }
+
+  function switchTab(tab) {
+    currentTab = tab;
+    ['subject','keywords','body','preview'].forEach(t => {
+      const panel = document.getElementById(`tab-${t}`);
+      const btn = document.querySelector(`[data-tab="${t}"]`);
+      panel.classList.add('hidden');
+      btn.classList.remove('active', 'bg-sky-600', 'text-white');
+      btn.classList.add('bg-slate-700', 'text-slate-300');
+    });
+    document.getElementById(`tab-${tab}`).classList.remove('hidden');
+    const activeBtn = document.querySelector(`[data-tab="${tab}"]`);
+    activeBtn.classList.add('active', 'bg-sky-600', 'text-white');
+    activeBtn.classList.remove('bg-slate-700', 'text-slate-300');
+    if (tab === 'preview') renderPreview();
+  }
+
+  function applyVars(str) {
+    return str.replace(/\{(\w+)\}/g, (_, k) => SAMPLE_VARS[k] || `{${k}}`);
+  }
+
+  function renderPreview() {
+    document.getElementById('preview-subject').textContent = applyVars(document.getElementById('edit-subject').value);
+    document.getElementById('preview-body').innerHTML = applyVars(document.getElementById('edit-body').value);
+  }
+
+  async function saveTemplate() {
+    if (!activeTemplateId) return showToast('No template selected', 'error');
+    const payload = {
+      name: document.getElementById('edit-name').value,
+      subject: document.getElementById('edit-subject').value,
+      keywords: document.getElementById('edit-keywords').value.split(',').map(s => s.trim()).filter(Boolean),
+      body_html: document.getElementById('edit-body').value,
+      is_active: document.getElementById('edit-active').checked
+    };
+    try {
+      const res = await fetch(`/api/cold-mailer/templates/${activeTemplateId}`, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        const idx = allTemplates.findIndex(t => t.template_id === activeTemplateId);
+        if (idx !== -1) allTemplates[idx] = {...allTemplates[idx], ...payload};
+        renderList();
+        showToast('Template saved ✓');
+      } else {
+        showToast(data.message || 'Save failed', 'error');
+      }
+    } catch(e) { showToast('Network error: ' + e, 'error'); }
+  }
+
+  loadTemplates();
+</script>
+</body>
+</html>

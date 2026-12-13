@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Candidate Profile — Job Ecosystem</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    .field-row:focus-within { background: #1e3a5f22; }
+    .toast { animation: slideIn 0.2s ease; }
+    @keyframes slideIn { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+    textarea { resize: vertical; }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+  <!-- Header -->
+  <header class="bg-slate-800 border-b border-slate-700 px-4 py-3 flex items-center justify-between sticky top-0 z-40">
+    <div class="flex items-center gap-3">
+      <a href="/" class="text-slate-400 hover:text-slate-200 text-sm transition">← Dashboard</a>
+      <span class="text-slate-600">|</span>
+      <h1 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+        👤 Candidate Profile &amp; Agent Facts
+        <span class="text-[10px] font-normal px-2 py-0.5 rounded-full bg-sky-900/60 text-sky-300 border border-sky-700">Live Edit</span>
+      </h1>
+    </div>
+    <div class="flex items-center gap-2">
+      <a href="/templates" class="text-xs px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 transition">✉️ Mail Templates</a>
+      <button onclick="addField()" class="text-xs px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 transition">+ Add Field</button>
+      <button onclick="saveProfile()" class="text-xs px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white border border-sky-500 transition font-bold">💾 Save All</button>
+    </div>
+  </header>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-16 right-4 z-50 hidden"></div>
+
+  <!-- Info banner -->
+  <div class="bg-sky-900/30 border-b border-sky-800/50 px-4 py-2">
+    <p class="text-[11px] text-sky-300">These fields are the <strong>single source of truth</strong> the application agent uses to fill forms. Every label-value pair is injected directly into the agent prompt as <code class="bg-slate-800 px-1 rounded font-mono">profile["label"]</code>. Edit carefully — incorrect values will be submitted to job portals.</p>
+  </div>
+
+  <!-- Main content -->
+  <div class="max-w-4xl mx-auto p-4">
+
+    <!-- Blocked Companies & Exclusion Card -->
+    <div class="mb-4 bg-slate-800 border border-slate-700 rounded-lg p-4 shadow-sm">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+            <span>🛡️ Blocked Companies &amp; System Exclusions</span>
+          </h2>
+          <p class="text-[10px] text-slate-400 mt-0.5">Enforced across all 7 agent systems (Search, Filter, Enrichment, Resume, Cold Mail, Application).</p>
+        </div>
+        <button onclick="saveBlockedCompanies()" class="text-xs px-3 py-1 rounded bg-rose-700 hover:bg-rose-600 text-white font-bold border border-rose-600 transition shadow-2xs">
+          💾 Save Exclusions
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-[10px] font-bold text-rose-300 uppercase tracking-wider mb-1 flex items-center gap-1">
+            <span>⛔ Current Employer(s)</span>
+            <span class="text-[9px] font-normal text-rose-400/80">(Strict hard block: zero scraping, no recruiter email search, no application)</span>
+          </label>
+          <input type="text" id="input-current-employer" placeholder="e.g. Acme Corp, MyCompany Ltd" 
+            class="w-full bg-slate-900 border border-rose-800/60 rounded px-2.5 py-1.5 text-xs text-rose-200 placeholder-slate-600 focus:outline-none focus:border-rose-500 font-mono" />
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[10px] font-bold text-amber-300 uppercase tracking-wider mb-1 flex items-center gap-1">
+              <span>🚫 Personal Blacklist / Body Shops</span>
+              <span class="text-[9px] font-normal text-amber-400/80">(Rejected at Filter)</span>
+            </label>
+            <textarea rows="2" id="input-blacklist-companies" placeholder="Comma-separated: TCS, Wipro, Infosys, etc."
+              class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-amber-200 placeholder-slate-600 focus:outline-none focus:border-amber-500 font-mono leading-relaxed"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-bold text-sky-300 uppercase tracking-wider mb-1 flex items-center gap-1">
+              <span>⚠️ Manual Apply Only / FAANG</span>
+              <span class="text-[9px] font-normal text-sky-400/80">(Skip automated CDP apply)</span>
+            </label>
+            <textarea rows="2" id="input-skip-companies" placeholder="Comma-separated: Google, Microsoft, Amazon, Meta, Apple"
+              class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-sky-200 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-mono leading-relaxed"></textarea>
+          </div>
+        </div>
+
+        <div id="skip-list-easyapply" class="text-[10px] text-slate-500 pt-1 border-t border-slate-700/60">
+          Loading patterns...
+        </div>
+      </div>
+    </div>
+
+    <!-- Profile fields -->
+    <div class="bg-slate-800 border border-slate-700 rounded-lg overflow-hidden">
+      <div class="px-4 py-2.5 border-b border-slate-700 flex items-center justify-between bg-slate-800/80">
+        <h2 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Profile Fields</h2>
+        <span id="field-count" class="text-[10px] text-slate-500">0 fields</span>
+      </div>
+
+      <!-- Column headers -->
+      <div class="grid grid-cols-[180px_1fr_1fr_36px] gap-0 px-4 py-2 border-b border-slate-700 bg-slate-900/40">
+        <span class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Label (key)</span>
+        <span class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Value</span>
+        <span class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Description / Hint</span>
+        <span></span>
+      </div>
+
+      <!-- Fields list -->
+      <div id="fields-list" class="divide-y divide-slate-700/50">
+        <div class="p-8 text-center text-slate-500 text-xs">Loading profile...</div>
+      </div>
+
+      <!-- Add field button bottom -->
+      <div class="px-4 py-3 border-t border-slate-700 bg-slate-900/30">
+        <button onclick="addField()" class="text-xs px-4 py-2 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 border border-slate-600 transition w-full">
+          + Add New Field
+        </button>
+      </div>
+    </div>
+
+    <!-- Save button bottom -->
+    <div class="mt-4 flex justify-end">
+      <button onclick="saveProfile()" class="text-sm px-6 py-2 rounded bg-sky-600 hover:bg-sky-500 text-white border border-sky-500 transition font-bold shadow-lg">💾 Save All Changes</button>
+    </div>
+  </div>
+
+<script>
+  let entries = [];
+
+  function showToast(msg, type = 'success') {
+    const t = document.getElementById('toast');
+    const color = type === 'success' ? 'bg-emerald-700 border-emerald-600' : type === 'error' ? 'bg-rose-700 border-rose-600' : 'bg-sky-700 border-sky-600';
+    t.innerHTML = `<div class="toast px-4 py-2 rounded text-xs font-semibold text-white border shadow-lg ${color}">${msg}</div>`;
+    t.classList.remove('hidden');
+    setTimeout(() => t.classList.add('hidden'), 3000);
+  }
+
+  async function loadProfile() {
+    try {
+      const res = await fetch('/api/profile');
+      const data = await res.json();
+      entries = (data.entries || []).map((e, i) => ({...e, _id: i}));
+      renderFields();
+    } catch(e) {
+      showToast('Failed to load profile: ' + e, 'error');
+    }
+  }
+
+  async function loadBlockedCompanies() {
+    try {
+      const res = await fetch('/api/blocked-companies');
+      const data = await res.json();
+      if (document.getElementById('input-current-employer')) {
+        document.getElementById('input-current-employer').value = (data.current_employer || []).join(', ');
+      }
+      if (document.getElementById('input-blacklist-companies')) {
+        document.getElementById('input-blacklist-companies').value = (data.blacklisted_companies || []).join(', ');
+      }
+      if (document.getElementById('input-skip-companies')) {
+        document.getElementById('input-skip-companies').value = (data.skip_companies || []).join(', ');
+      }
+      const skipRes = await fetch('/api/skip-rules');
+      const skipData = await skipRes.json();
+      const patterns = (skipData.easy_apply_patterns || []).map(p => `<span class="inline-block px-1.5 py-0.5 rounded bg-slate-900 text-amber-300 border border-slate-700 font-mono text-[9px]">${escHtml(p)}</span>`).join(' ');
+      const easyEl = document.getElementById('skip-list-easyapply');
+      if (easyEl) {
+        easyEl.innerHTML = `<span class="text-slate-400 font-semibold">Easy Apply portal patterns (auto-skipped from CDP):</span> ${patterns}`;
+      }
+    } catch(e) {
+      console.error('Failed to load blocked companies:', e);
+      showToast('Failed to load blocked companies: ' + e, 'error');
+    }
+  }
+
+  async function saveBlockedCompanies() {
+    const parseList = (val) => (val || '').split(',').map(s => s.trim()).filter(Boolean);
+    const payload = {
+      current_employer: parseList(document.getElementById('input-current-employer')?.value),
+      blacklisted_companies: parseList(document.getElementById('input-blacklist-companies')?.value),
+      skip_companies: parseList(document.getElementById('input-skip-companies')?.value)
+    };
+    try {
+      const res = await fetch('/api/blocked-companies', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        showToast('Blocked companies & exclusions saved ✓');
+      } else {
+        showToast(data.message || 'Save failed', 'error');
+      }
+    } catch(e) {
+      showToast('Network error: ' + e, 'error');
+    }
+  }
+
+  function renderFields() {
+    const container = document.getElementById('fields-list');
+    document.getElementById('field-count').textContent = `${entries.length} fields`;
+    if (!entries.length) {
+      container.innerHTML = '<div class="p-8 text-center text-slate-500 text-xs">No profile fields. Click "+ Add Field" to create one.</div>';
+      return;
+    }
+    container.innerHTML = entries.map((e, idx) => `
+      <div class="field-row grid grid-cols-[180px_1fr_1fr_36px] gap-0 items-start px-4 py-2 hover:bg-slate-700/20 transition" data-idx="${idx}">
+        <div class="pr-2 pt-0.5">
+          <input type="text" value="${escHtml(e.label || '')}" placeholder="label"
+            onchange="updateField(${idx}, 'label', this.value)"
+            class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-sky-300 placeholder-slate-600 focus:outline-none focus:border-sky-500 font-mono" />
+        </div>
+        <div class="px-2 pt-0.5">
+          ${(e.value || '').length > 80 || (e.value || '').includes('\n') ? `
+          <textarea rows="3" onchange="updateField(${idx}, 'value', this.value)"
+            placeholder="value"
+            class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500 leading-relaxed">${escHtml(e.value || '')}</textarea>
+          ` : `
+          <input type="text" value="${escHtml(e.value || '')}" placeholder="value"
+            onchange="updateField(${idx}, 'value', this.value)"
+            class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500" />
+          `}
+        </div>
+        <div class="px-2 pt-0.5">
+          <input type="text" value="${escHtml(e.description || '')}" placeholder="hint / description"
+            onchange="updateField(${idx}, 'description', this.value)"
+            class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-500 placeholder-slate-700 focus:outline-none focus:border-slate-500" />
+        </div>
+        <div class="pt-0.5 flex items-start justify-center">
+          <button onclick="removeField(${idx})" class="w-7 h-7 flex items-center justify-center text-slate-600 hover:text-rose-400 hover:bg-rose-900/30 rounded transition text-xs" title="Remove field">✕</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function updateField(idx, key, val) {
+    if (entries[idx]) entries[idx][key] = val;
+  }
+
+  function addField() {
+    entries.push({ label: '', value: '', description: '', _id: Date.now() });
+    renderFields();
+    // Focus the new label input
+    const rows = document.querySelectorAll('.field-row');
+    const last = rows[rows.length - 1];
+    if (last) last.querySelector('input')?.focus();
+  }
+
+  function removeField(idx) {
+    entries.splice(idx, 1);
+    renderFields();
+  }
+
+  async function saveProfile() {
+    // Collect latest values from DOM inputs (in case onchange hasn't fired)
+    document.querySelectorAll('.field-row').forEach((row, idx) => {
+      const inputs = row.querySelectorAll('input, textarea');
+      if (inputs[0]) entries[idx].label = inputs[0].value;
+      if (inputs[1]) entries[idx].value = inputs[1].value;
+      if (inputs[2]) entries[idx].description = inputs[2].value;
+    });
+
+    const payload = { entries: entries.map(({_id, ...e}) => e) };
+    try {
+      const res = await fetch('/api/profile', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        showToast(`Saved ${data.saved} profile fields ✓`);
+      } else {
+        showToast(data.message || 'Save failed', 'error');
+      }
+    } catch(e) { showToast('Network error: ' + e, 'error'); }
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  loadProfile();
+  loadBlockedCompanies();
+</script>
+</body>
+</html>
